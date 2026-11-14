@@ -1,0 +1,12 @@
+# BBGLR Minimal Dependencies
+
+# Core numerical computing
+numpy>=1.21.0
+
+# Cryptography primitives
+cryptography>=3.4.0  # For ECDH key agreement and HKDF
+
+# Note: All other functionality uses standard library or numpy
+# - hashlib, hmac: standard library
+# - secrets: standard library (Python 3.6+)
+
