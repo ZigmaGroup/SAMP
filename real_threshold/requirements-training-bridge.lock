@@ -1,0 +1,7 @@
+# Additions/versions in the existing legacy FL training environment.
+aiohttp==3.14.3
+cryptography==50.0.0
+openfhe==1.5.1.0.24.4
+tenSEAL==0.3.17
+pytest==8.4.2
+torch==2.13.0+cpu

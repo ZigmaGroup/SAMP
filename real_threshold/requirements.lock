@@ -1,0 +1,11 @@
+aiohttp==3.14.3
+cryptography==41.0.7
+openfhe==1.5.1.0.24.4
+tno.mpc.protocols.distributed_keygen==4.3.0
+tno.mpc.communication==4.8.1
+tno.mpc.encryption_schemes.paillier==3.2.0
+tno.mpc.encryption_schemes.shamir==1.3.2
+tno.mpc.encryption_schemes.templates==4.2.1
+tno.mpc.encryption-schemes.utils==0.10.6
+gmpy2==2.3.1
+pytest==8.4.2

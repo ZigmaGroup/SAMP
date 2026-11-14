@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "classification": "functional validation runs",
+  "code_commit": "7f471240ee873a92d837063241d30ad1c138d26f",
+  "conditions": [
+    "3072-bit Paillier DKG was concurrently active",
+    "single physical server",
+    "loopback network"
+  ],
+  "runs": [
+    {
+      "name": "paillier_2048_n4_drop1_8clients_10ciphertexts",
+      "raw_summary": "real_threshold/results/mp_2048_n4_drop1_8clients_10ct_validation/summary.json",
+      "raw_summary_sha256": "39164769203c7dd3fea9ddd437dc5f2a285bf52ccf71d5ebcf16b67e7ff70879",
+      "requested_key_bits": 2048,
+      "actual_modulus_bits": 2052,
+      "parties": 4,
+      "reconstruction_threshold": 3,
+      "dropped_player_id": 1,
+      "full_private_key_present": false,
+      "status": "PASS"
+    },
+    {
+      "name": "durable_board_beacon_mtls",
+      "raw_summary": "real_threshold/results/network_protocol_mtls_run2/summary.json",
+      "raw_summary_sha256": "19cde214611d611ae34e6c78be388bba1026ebbaaae854bb6a6631274bb703c5",
+      "participants": 4,
+      "quorum": 3,
+      "tls": "mutual TLS 1.3",
+      "unauthenticated_client_rejected": true,
+      "restart_preserved_anti_equivocation": true,
+      "status": "PASS"
+    }
+  ]
+}

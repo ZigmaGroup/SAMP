@@ -1,0 +1,227 @@
+{
+  "schema": "samp-bfv-integrated-smoke-v2",
+  "code_commit": "9ec5909e11845f3b6911607ca4543464db37d0f7",
+  "independent_process_launches": 5,
+  "physical_hosts": 1,
+  "key_holder_processes_per_run": 3,
+  "client_count": 4,
+  "vector_dimension": 10,
+  "postcommit_projections": 5,
+  "postcommit_modulus": 2147483647,
+  "client_execution_boundary": "in-process benchmark clients",
+  "postcommit_masking": "pairwise X25519 masks in the component experiment",
+  "network_boundary": "loopback mutual TLS for BFV key holders",
+  "included": [
+    "client BFV encryption",
+    "pre-encryption board-certified full-cohort roster",
+    "homomorphic aggregation",
+    "quorum-certified exact-ciphertext authorization",
+    "actual OpenFHE partial decryption and loopback transport",
+    "fusion",
+    "board-bound plaintext candidate",
+    "candidate-bound commit/reveal",
+    "five pairwise-masked projection responses",
+    "aggregate projection verification"
+  ],
+  "excluded": [
+    "FL local training",
+    "WAN transport",
+    "multi-host fault domains",
+    "serialization outside the measured Python calls"
+  ],
+  "source_summaries": [
+    {
+      "path": "/home/chenmengjia/SAMP_real_threshold_20260902/SecureAgg/real_threshold/results/bfv_integrated_smoke_v2_run1/summary.json",
+      "sha256": "24ceeb4964a0fcb85156ef434cdd45e5038f820bf07ab95a3b94afa59dd2a416"
+    },
+    {
+      "path": "/home/chenmengjia/SAMP_real_threshold_20260902/SecureAgg/real_threshold/results/bfv_integrated_smoke_v2_run2/summary.json",
+      "sha256": "815cca1d3c3881213cb678f4eef8a73649cf325e07ac13f18e69d0ce139500d2"
+    },
+    {
+      "path": "/home/chenmengjia/SAMP_real_threshold_20260902/SecureAgg/real_threshold/results/bfv_integrated_smoke_v2_run3/summary.json",
+      "sha256": "940e51a531493d11602c48d17240a940538ee509a4b73eb90674b47095cf04aa"
+    },
+    {
+      "path": "/home/chenmengjia/SAMP_real_threshold_20260902/SecureAgg/real_threshold/results/bfv_integrated_smoke_v2_run4/summary.json",
+      "sha256": "1ba4794a9263479d826e8355b5b4abe93a970e968d6d5472a633358507e4e105"
+    },
+    {
+      "path": "/home/chenmengjia/SAMP_real_threshold_20260902/SecureAgg/real_threshold/results/bfv_integrated_smoke_v2_run5/summary.json",
+      "sha256": "403489ca00511fbb1485f1bcc2546063b8a04197ee747d3d93ed49e4dff15422"
+    }
+  ],
+  "aggregates": {
+    "roster_seconds": {
+      "mean": 0.0007150426506996154,
+      "sample_stdev": 2.6011514956240243e-05,
+      "minimum": 0.0006855321116745472,
+      "maximum": 0.0007424051873385906,
+      "samples": [
+        0.0006855321116745472,
+        0.0007374188862740993,
+        0.0007424051873385906,
+        0.0006911167874932289,
+        0.0007187402807176113
+      ]
+    },
+    "client_encryption_seconds": {
+      "mean": 0.06740201711654663,
+      "sample_stdev": 0.003796799094124894,
+      "minimum": 0.06303795939311385,
+      "maximum": 0.07317611714825034,
+      "samples": [
+        0.06303795939311385,
+        0.06801973516121507,
+        0.07317611714825034,
+        0.06519649503752589,
+        0.067579778842628
+      ]
+    },
+    "homomorphic_aggregation_seconds": {
+      "mean": 0.04089793907478452,
+      "sample_stdev": 0.0005358514249452857,
+      "minimum": 0.04032941535115242,
+      "maximum": 0.04139538807794452,
+      "samples": [
+        0.040336282923817635,
+        0.04139538807794452,
+        0.04139071376994252,
+        0.04032941535115242,
+        0.04103789525106549
+      ]
+    },
+    "authorization_qc_seconds": {
+      "mean": 0.03849459048360586,
+      "sample_stdev": 0.0003605995332686074,
+      "minimum": 0.038097877986729145,
+      "maximum": 0.03893952304497361,
+      "samples": [
+        0.03838700009509921,
+        0.03893952304497361,
+        0.038799452129751444,
+        0.038097877986729145,
+        0.0382490991614759
+      ]
+    },
+    "authorized_partial_and_network_seconds": {
+      "mean": 0.2835531142540276,
+      "sample_stdev": 0.017112864978826848,
+      "minimum": 0.2701613758690655,
+      "maximum": 0.3118004431016743,
+      "samples": [
+        0.3118004431016743,
+        0.287563000805676,
+        0.2738774297758937,
+        0.2743633217178285,
+        0.2701613758690655
+      ]
+    },
+    "fusion_seconds": {
+      "mean": 0.028410516027361155,
+      "sample_stdev": 0.00041640164515159605,
+      "minimum": 0.02785297716036439,
+      "maximum": 0.028838669881224632,
+      "samples": [
+        0.02785297716036439,
+        0.02874407498165965,
+        0.028838669881224632,
+        0.028125002048909664,
+        0.028491856064647436
+      ]
+    },
+    "verification_manifest_seconds": {
+      "mean": 0.0006653544493019581,
+      "sample_stdev": 1.5114411024244533e-05,
+      "minimum": 0.0006464701145887375,
+      "maximum": 0.0006868587806820869,
+      "samples": [
+        0.0006718067452311516,
+        0.0006868587806820869,
+        0.0006583747453987598,
+        0.0006632618606090546,
+        0.0006464701145887375
+      ]
+    },
+    "beacon_commit_seconds": {
+      "mean": 0.00020618727430701255,
+      "sample_stdev": 7.896131748953739e-06,
+      "minimum": 0.00019602617248892784,
+      "maximum": 0.00021672295406460762,
+      "samples": [
+        0.00019602617248892784,
+        0.00020958110690116882,
+        0.00020142830908298492,
+        0.00020717782899737358,
+        0.00021672295406460762
+      ]
+    },
+    "plaintext_candidate_seconds": {
+      "mean": 0.0005671560764312744,
+      "sample_stdev": 1.2572246578610187e-05,
+      "minimum": 0.0005542878061532974,
+      "maximum": 0.0005860840901732445,
+      "samples": [
+        0.0005584321916103363,
+        0.0005722781643271446,
+        0.0005860840901732445,
+        0.0005542878061532974,
+        0.0005646981298923492
+      ]
+    },
+    "beacon_reveal_seconds": {
+      "mean": 0.0031828214414417744,
+      "sample_stdev": 0.0005038051723933066,
+      "minimum": 0.002942485734820366,
+      "maximum": 0.004083903972059488,
+      "samples": [
+        0.002942485734820366,
+        0.002967409323900938,
+        0.004083903972059488,
+        0.002961522899568081,
+        0.0029587852768599987
+      ]
+    },
+    "projection_response_seconds": {
+      "mean": 0.008756078314036131,
+      "sample_stdev": 0.0001484270672846433,
+      "minimum": 0.008626451715826988,
+      "maximum": 0.009010779205709696,
+      "samples": [
+        0.008626451715826988,
+        0.00869276886805892,
+        0.009010779205709696,
+        0.008741493802517653,
+        0.008708897978067398
+      ]
+    },
+    "projection_verify_seconds": {
+      "mean": 0.0013982553035020828,
+      "sample_stdev": 3.191790368486873e-05,
+      "minimum": 0.0013698120601475239,
+      "maximum": 0.001447988674044609,
+      "samples": [
+        0.0013698120601475239,
+        0.001447988674044609,
+        0.001394737046211958,
+        0.0014070086181163788,
+        0.0013717301189899445
+      ]
+    },
+    "integrated_smoke_path_seconds": {
+      "mean": 0.47424907246604564,
+      "sample_stdev": 0.014821281228101989,
+      "minimum": 0.460706050042063,
+      "maximum": 0.49646520940586925,
+      "samples": [
+        0.49646520940586925,
+        0.4799760258756578,
+        0.47276009526103735,
+        0.4613379817456007,
+        0.460706050042063
+      ]
+    }
+  },
+  "all_runs_passed_release_attacks": true,
+  "all_runs_passed_postcommit_verification": true
+}

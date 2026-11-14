@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "source": "remote checkpoint global_model_state tensors",
+  "logical_clients": 8,
+  "quantization_bits": 16,
+  "aggregation_padding_bits": 3,
+  "paillier": {
+    "requested_modulus_bits": 3072,
+    "packing_safety_margin_bits": 64,
+    "slot_bits": 22,
+    "values_per_ciphertext": 136
+  },
+  "bfv": {
+    "security_level": "HEStd_128_classic",
+    "ring_dimension": 8192,
+    "batch_size": 8192,
+    "plaintext_modulus": 1032193
+  },
+  "datasets": [
+    {
+      "dataset": "MNIST",
+      "checkpoint": "checkpoints/MNIST_SAMP_q16_t3/server.pt",
+      "checkpoint_sha256": "f97e4eb0eac3035229d7bb2899fa9c4b8ee860cca1b9005b1ed4ef57e0f8758a",
+      "checkpoint_bytes": 197245,
+      "model_elements": 44426,
+      "paillier_ciphertexts_per_client": 327,
+      "bfv_ciphertexts_per_client": 6
+    },
+    {
+      "dataset": "CIFAR-10",
+      "checkpoint": "checkpoints/CIFAR10_SAMP_q16_t3_v2/server.pt",
+      "checkpoint_sha256": "664505900c42e36d53399ee964461ee122684e77c687f4191a59be0a3069d26b",
+      "checkpoint_bytes": 1151626,
+      "model_elements": 274063,
+      "paillier_ciphertexts_per_client": 2016,
+      "bfv_ciphertexts_per_client": 34
+    },
+    {
+      "dataset": "CIFAR-100",
+      "checkpoint": "checkpoints/CIFAR100_SAMP_q16_t3/server.pt",
+      "checkpoint_sha256": "b1b3330665ea623045af02af1af3a107efaca311f4291c1c691d04eeca327178",
+      "checkpoint_bytes": 1978450,
+      "model_elements": 475253,
+      "paillier_ciphertexts_per_client": 3495,
+      "bfv_ciphertexts_per_client": 59
+    }
+  ]
+}

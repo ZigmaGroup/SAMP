@@ -1,0 +1,1615 @@
+{
+  "schema_version": 1,
+  "generated_at_utc": "2026-09-03T02:32:08.946226+00:00",
+  "code_commit_used_to_generate_manifest": "75303dd2e5e2b3b51aebfce9840b4ba73aea4dfe",
+  "paper_commit_at_manifest_generation": "7830395c431443ec3136358c03515ce88c60ee06",
+  "scope": "Provenance for reported legacy functional-simulation results and the seed-controlled protocol regression, and the separately scoped five-run BFV integration smoke. Raw training logs are stored separately and identified by the paths and hashes below.",
+  "selection_rule": "Use the exact run IDs listed below. Incomplete and alternate runs are excluded; the adopted CIFAR-100 group is the later matched-recipe group whose quantized paths share the recorded trajectory.",
+  "legacy_training_environment": {
+    "operating_system": "Ubuntu 24.04 LTS",
+    "cpu": "Intel Xeon Gold 6538Y+, 32 cores",
+    "gpu_installed": "NVIDIA GeForce RTX 5090",
+    "execution_device": "CPU, as emitted by every adopted run log",
+    "ram": "62 GB",
+    "python_version_at_run_time": "not recorded",
+    "pytorch_version_at_run_time": "not recorded",
+    "tenseal_version_at_run_time": "not recorded",
+    "gmpy2_version_at_run_time": "not recorded",
+    "partition": "main.py default --split iid; the legacy logger did not echo the split flag or persist per-client index hashes",
+    "seed": "main.py default 42; not echoed in legacy phase CSV",
+    "network": "not measured; one physical host"
+  },
+  "current_regression_environment": {
+    "python": "3.12.3",
+    "platform": "Linux-6.8.0-138-generic-x86_64-with-glibc2.39",
+    "cryptography": "41.0.7",
+    "openfhe": "1.5.1.0.24.4",
+    "tno_distributed_keygen": "4.3.0",
+    "topology": "single-process protocol regression; no network timing"
+  },
+  "paper_items": {
+    "table_functional_simulation_and_cifar100_figure": {
+      "runs": [
+        {
+          "paper_label": "FedAvg",
+          "dataset": "MNIST",
+          "run_id": "MNIST_FedAvg_20260818_230552",
+          "source": "log/FedAvg_phase_timing.csv",
+          "source_sha256": "8b24852dce9222a3611d80fe9acb9debdab7b40dd3d9adac9541ddb1cff92f8a",
+          "execution_log": "log/MNIST_FedAvg_20260818_230552.log",
+          "execution_log_sha256": "352fc029cae42c5f7e2d68962533cc7c2c39a10570258dd3c6a25d56af852ba3",
+          "rows": 50,
+          "epochs": [
+            0,
+            49
+          ],
+          "final_accuracy_percent": 99.18,
+          "final_loss": 0.028,
+          "derived_paper_metrics": {
+            "communication_mb_mean": 3.20012,
+            "client_encryption_max_seconds_mean": 0.0,
+            "homomorphic_aggregation_seconds_mean": 0.007733356370590627,
+            "aggregation_seconds": 0.007733356370590627,
+            "centralized_decrypt_or_combine_seconds_mean": 0.0,
+            "logged_verification_milliseconds_mean": null,
+            "logged_paper_agg_time_seconds_mean": 0.007733356370590627
+          },
+          "logged_configuration": {
+            "n_clients": [
+              "8"
+            ],
+            "execution_mode": [
+              "sequential_clients_v1"
+            ],
+            "client_threads": [
+              "4"
+            ],
+            "quantization_bits": [
+              "16"
+            ],
+            "quantization_alpha": [
+              "5.0"
+            ],
+            "logged_device": "cpu"
+          }
+        },
+        {
+          "paper_label": "FedAvg",
+          "dataset": "CIFAR-10",
+          "run_id": "CIFAR10_FedAvg_20260818_231628",
+          "source": "log/FedAvg_phase_timing.csv",
+          "source_sha256": "8b24852dce9222a3611d80fe9acb9debdab7b40dd3d9adac9541ddb1cff92f8a",
+          "execution_log": "log/CIFAR10_FedAvg_20260818_231628.log",
+          "execution_log_sha256": "7fa92748d34de8a183d83f8a6882a8d346b3812e734a71456580724fe9e29ce3",
+          "rows": 50,
+          "epochs": [
+            0,
+            49
+          ],
+          "final_accuracy_percent": 77.27000000000001,
+          "final_loss": 0.823,
+          "derived_paper_metrics": {
+            "communication_mb_mean": 19.73872,
+            "client_encryption_max_seconds_mean": 0.0,
+            "homomorphic_aggregation_seconds_mean": 0.046102905296720564,
+            "aggregation_seconds": 0.046102905296720564,
+            "centralized_decrypt_or_combine_seconds_mean": 0.0,
+            "logged_verification_milliseconds_mean": null,
+            "logged_paper_agg_time_seconds_mean": 0.046102905296720564
+          },
+          "logged_configuration": {
+            "n_clients": [
+              "8"
+            ],
+            "execution_mode": [
+              "sequential_clients_v1"
+            ],
+            "client_threads": [
+              "4"
+            ],
+            "quantization_bits": [
+              "16"
+            ],
+            "quantization_alpha": [
+              "20.0"
+            ],
+            "logged_device": "cpu"
+          }
+        },
+        {
+          "paper_label": "FedAvg",
+          "dataset": "CIFAR-100",
+          "run_id": "CIFAR100_FedAvg_20260821_015929",
+          "source": "log/FedAvg_phase_timing.csv",
+          "source_sha256": "8b24852dce9222a3611d80fe9acb9debdab7b40dd3d9adac9541ddb1cff92f8a",
+          "execution_log": "log/CIFAR100_FedAvg_20260821_015929.log",
+          "execution_log_sha256": "66d848bda8a8b5ff07db04642f31c045c6324ee8ca83ec63bb8133a16d07f978",
+          "rows": 50,
+          "epochs": [
+            0,
+            49
+          ],
+          "final_accuracy_percent": 49.99,
+          "final_loss": 1.83,
+          "derived_paper_metrics": {
+            "communication_mb_mean": 34.22896,
+            "client_encryption_max_seconds_mean": 0.0,
+            "homomorphic_aggregation_seconds_mean": 0.08114326238166542,
+            "aggregation_seconds": 0.08114326238166542,
+            "centralized_decrypt_or_combine_seconds_mean": 0.0,
+            "logged_verification_milliseconds_mean": null,
+            "logged_paper_agg_time_seconds_mean": 0.08114326238166542
+          },
+          "logged_configuration": {
+            "n_clients": [
+              "8"
+            ],
+            "execution_mode": [
+              "sequential_clients_v1"
+            ],
+            "client_threads": [
+              "4"
+            ],
+            "quantization_bits": [
+              "16"
+            ],
+            "quantization_alpha": [
+              "20.0"
+            ],
+            "logged_device": "cpu"
+          }
+        },
+        {
+          "paper_label": "BatchCrypt",
+          "dataset": "MNIST",
+          "run_id": "MNIST_BatchCrypt_20260818_082143",
+          "source": "log/BatchCrypt_phase_timing.csv",
+          "source_sha256": "9c61141c8ea42e45e322d6a438ae057149f910af345cc8d604b7222870b85959",
+          "execution_log": "log/MNIST_BatchCrypt_20260818_082143.log",
+          "execution_log_sha256": "bd73b2762b9d419e2c2d459f078024463accda9e34012722cd298f94a1dac2b2",
+          "rows": 50,
+          "epochs": [
+            0,
+            49
+          ],
+          "final_accuracy_percent": 99.17,
+          "final_loss": 0.028,
+          "derived_paper_metrics": {
+            "communication_mb_mean": 2.04368972,
+            "client_encryption_max_seconds_mean": 5.3102028513373805,
+            "homomorphic_aggregation_seconds_mean": 0.13412121440749616,
+            "aggregation_seconds": 5.444324065744877,
+            "centralized_decrypt_or_combine_seconds_mean": 4.5463669877965005,
+            "logged_verification_milliseconds_mean": null,
+            "logged_paper_agg_time_seconds_mean": 5.46409214076586
+          },
+          "logged_configuration": {
+            "n_clients": [
+              "8"
+            ],
+            "execution_mode": [
+              "sequential_clients_v1"
+            ],
+            "client_threads": [
+              "4"
+            ],
+            "quantization_bits": [
+              "16"
+            ],
+            "quantization_alpha": [
+              "5.0"
+            ],
+            "logged_device": "cpu"
+          }
+        },
+        {
+          "paper_label": "BatchCrypt",
+          "dataset": "CIFAR-10",
+          "run_id": "CIFAR10_BatchCrypt_20260818_095410",
+          "source": "log/BatchCrypt_phase_timing.csv",
+          "source_sha256": "9c61141c8ea42e45e322d6a438ae057149f910af345cc8d604b7222870b85959",
+          "execution_log": "log/CIFAR10_BatchCrypt_20260818_095410.log",
+          "execution_log_sha256": "45b115bf67af99f65d985cfa0acac63752e0f7960428613739c010f89c7ca812",
+          "rows": 50,
+          "epochs": [
+            0,
+            49
+          ],
+          "final_accuracy_percent": 77.03999999999999,
+          "final_loss": 0.822,
+          "derived_paper_metrics": {
+            "communication_mb_mean": 12.60273426,
+            "client_encryption_max_seconds_mean": 11.823894694936461,
+            "homomorphic_aggregation_seconds_mean": 0.8114408541936428,
+            "aggregation_seconds": 12.635335549130104,
+            "centralized_decrypt_or_combine_seconds_mean": 8.33608009760268,
+            "logged_verification_milliseconds_mean": null,
+            "logged_paper_agg_time_seconds_mean": 12.762634325711987
+          },
+          "logged_configuration": {
+            "n_clients": [
+              "8"
+            ],
+            "execution_mode": [
+              "sequential_clients_v1"
+            ],
+            "client_threads": [
+              "4"
+            ],
+            "quantization_bits": [
+              "16"
+            ],
+            "quantization_alpha": [
+              "20.0"
+            ],
+            "logged_device": "cpu"
+          }
+        },
+        {
+          "paper_label": "BatchCrypt",
+          "dataset": "CIFAR-100",
+          "run_id": "CIFAR100_BatchCrypt_20260821_063032",
+          "source": "log/BatchCrypt_phase_timing.csv",
+          "source_sha256": "9c61141c8ea42e45e322d6a438ae057149f910af345cc8d604b7222870b85959",
+          "execution_log": "log/CIFAR100_BatchCrypt_20260821_063032.log",
+          "execution_log_sha256": "f6ecf01000083293dcb61a6c041598a7ec0949b690a423af4f31a3cd1d70c7f3",
+          "rows": 50,
+          "epochs": [
+            0,
+            49
+          ],
+          "final_accuracy_percent": 39.589999999999996,
+          "final_loss": 4.035,
+          "derived_paper_metrics": {
+            "communication_mb_mean": 21.84525948,
+            "client_encryption_max_seconds_mean": 17.221611694600433,
+            "homomorphic_aggregation_seconds_mean": 1.405079871825874,
+            "aggregation_seconds": 18.626691566426306,
+            "centralized_decrypt_or_combine_seconds_mean": 11.293675698512233,
+            "logged_verification_milliseconds_mean": null,
+            "logged_paper_agg_time_seconds_mean": 18.844696173970586
+          },
+          "logged_configuration": {
+            "n_clients": [
+              "8"
+            ],
+            "execution_mode": [
+              "sequential_clients_v1"
+            ],
+            "client_threads": [
+              "4"
+            ],
+            "quantization_bits": [
+              "16"
+            ],
+            "quantization_alpha": [
+              "20.0"
+            ],
+            "logged_device": "cpu"
+          }
+        },
+        {
+          "paper_label": "PE-FedAvg",
+          "dataset": "MNIST",
+          "run_id": "MNIST_CKKS_20260819_001012",
+          "source": "log/CKKS_phase_timing.csv",
+          "source_sha256": "063f686c3ad9f5ce6671868beef06f226d05e87be77445e480f1874cd59bcc28",
+          "execution_log": "log/MNIST_CKKS_20260819_001012.log",
+          "execution_log_sha256": "5b611a1faf024b30877b2858a17071442ad76923e4737b6168fa424d1ab5d0d9",
+          "rows": 50,
+          "epochs": [
+            0,
+            49
+          ],
+          "final_accuracy_percent": 99.18,
+          "final_loss": 0.027,
+          "derived_paper_metrics": {
+            "communication_mb_mean": 29.163063140000002,
+            "client_encryption_max_seconds_mean": 0.2512068096688017,
+            "homomorphic_aggregation_seconds_mean": 0.188667337349616,
+            "aggregation_seconds": 0.4398741470184177,
+            "centralized_decrypt_or_combine_seconds_mean": 0.0,
+            "logged_verification_milliseconds_mean": null,
+            "logged_paper_agg_time_seconds_mean": 0.4398741470184177
+          },
+          "logged_configuration": {
+            "n_clients": [
+              "8"
+            ],
+            "execution_mode": [
+              "sequential_clients_v1"
+            ],
+            "client_threads": [
+              "4"
+            ],
+            "quantization_bits": [
+              "16"
+            ],
+            "quantization_alpha": [
+              "5.0"
+            ],
+            "logged_device": "cpu"
+          }
+        },
+        {
+          "paper_label": "PE-FedAvg",
+          "dataset": "CIFAR-10",
+          "run_id": "CIFAR10_CKKS_20260819_002219",
+          "source": "log/CKKS_phase_timing.csv",
+          "source_sha256": "063f686c3ad9f5ce6671868beef06f226d05e87be77445e480f1874cd59bcc28",
+          "execution_log": "log/CIFAR10_CKKS_20260819_002219.log",
+          "execution_log_sha256": "5e150ed2e8927fcd93deaef0f73b842d2a94e64fa9fd90c24cc1c8ec8c8af352",
+          "rows": 50,
+          "epochs": [
+            0,
+            49
+          ],
+          "final_accuracy_percent": 77.41,
+          "final_loss": 0.833,
+          "derived_paper_metrics": {
+            "communication_mb_mean": 177.62366968,
+            "client_encryption_max_seconds_mean": 0.5523713949276134,
+            "homomorphic_aggregation_seconds_mean": 1.1090588334808127,
+            "aggregation_seconds": 1.6614302284084261,
+            "centralized_decrypt_or_combine_seconds_mean": 0.0,
+            "logged_verification_milliseconds_mean": null,
+            "logged_paper_agg_time_seconds_mean": 1.6614302284084261
+          },
+          "logged_configuration": {
+            "n_clients": [
+              "8"
+            ],
+            "execution_mode": [
+              "sequential_clients_v1"
+            ],
+            "client_threads": [
+              "4"
+            ],
+            "quantization_bits": [
+              "16"
+            ],
+            "quantization_alpha": [
+              "20.0"
+            ],
+            "logged_device": "cpu"
+          }
+        },
+        {
+          "paper_label": "PE-FedAvg",
+          "dataset": "CIFAR-100",
+          "run_id": "CIFAR100_CKKS_20260821_032048",
+          "source": "log/CKKS_phase_timing.csv",
+          "source_sha256": "063f686c3ad9f5ce6671868beef06f226d05e87be77445e480f1874cd59bcc28",
+          "execution_log": "log/CIFAR100_CKKS_20260821_032048.log",
+          "execution_log_sha256": "acdc5e9785c665b5a37380b153e9a6949207d2f2c0e37e32d727162aa3237cc6",
+          "rows": 50,
+          "epochs": [
+            0,
+            49
+          ],
+          "final_accuracy_percent": 49.81,
+          "final_loss": 1.836,
+          "derived_paper_metrics": {
+            "communication_mb_mean": 310.17990956,
+            "client_encryption_max_seconds_mean": 0.8244815757451579,
+            "homomorphic_aggregation_seconds_mean": 1.9412924300180747,
+            "aggregation_seconds": 2.7657740057632325,
+            "centralized_decrypt_or_combine_seconds_mean": 0.0,
+            "logged_verification_milliseconds_mean": null,
+            "logged_paper_agg_time_seconds_mean": 2.7657740057632325
+          },
+          "logged_configuration": {
+            "n_clients": [
+              "8"
+            ],
+            "execution_mode": [
+              "sequential_clients_v1"
+            ],
+            "client_threads": [
+              "4"
+            ],
+            "quantization_bits": [
+              "16"
+            ],
+            "quantization_alpha": [
+              "20.0"
+            ],
+            "logged_device": "cpu"
+          }
+        },
+        {
+          "paper_label": "SAMP sim. (Paillier)",
+          "dataset": "MNIST",
+          "run_id": "MNIST_SAMP_20260818_091028",
+          "source": "log/SAMP_phase_timing.csv",
+          "source_sha256": "335fb5d56f2d498c351423dc1d3fb045b0afd0b294f2d9d6cac261ea28caf464",
+          "execution_log": "log/MNIST_SAMP_20260818_091028.log",
+          "execution_log_sha256": "a78c561237c9e11027491c470f0eecde43362b7b8afe9b9aa33ae347b9dd2973",
+          "rows": 50,
+          "epochs": [
+            0,
+            49
+          ],
+          "final_accuracy_percent": 99.17,
+          "final_loss": 0.028,
+          "derived_paper_metrics": {
+            "communication_mb_mean": 2.0441653,
+            "client_encryption_max_seconds_mean": 4.817016536998563,
+            "homomorphic_aggregation_seconds_mean": 0.1307121256040409,
+            "aggregation_seconds": 4.947728662602604,
+            "centralized_decrypt_or_combine_seconds_mean": 1.369179116128944,
+            "logged_verification_milliseconds_mean": 0.8714509150013328,
+            "logged_paper_agg_time_seconds_mean": 4.968987227864563
+          },
+          "logged_configuration": {
+            "n_clients": [
+              "8"
+            ],
+            "execution_mode": [
+              "sequential_clients_v1"
+            ],
+            "client_threads": [
+              "4"
+            ],
+            "quantization_bits": [
+              "16"
+            ],
+            "quantization_alpha": [
+              "5.0"
+            ],
+            "logged_device": "cpu"
+          }
+        },
+        {
+          "paper_label": "SAMP sim. (Paillier)",
+          "dataset": "CIFAR-10",
+          "run_id": "CIFAR10_SAMP_20260818_131325",
+          "source": "log/SAMP_phase_timing.csv",
+          "source_sha256": "335fb5d56f2d498c351423dc1d3fb045b0afd0b294f2d9d6cac261ea28caf464",
+          "execution_log": "log/CIFAR10_SAMP_20260818_131325.log",
+          "execution_log_sha256": "6773e2ce39f2eb7443032630b7b2f0db80d5524cd4658db6dcb5cd2da27817b7",
+          "rows": 50,
+          "epochs": [
+            0,
+            49
+          ],
+          "final_accuracy_percent": 77.03999999999999,
+          "final_loss": 0.822,
+          "derived_paper_metrics": {
+            "communication_mb_mean": 12.60058686,
+            "client_encryption_max_seconds_mean": 29.778614991228096,
+            "homomorphic_aggregation_seconds_mean": 0.8127833394845948,
+            "aggregation_seconds": 30.591398330712693,
+            "centralized_decrypt_or_combine_seconds_mean": 8.434706284175627,
+            "logged_verification_milliseconds_mean": 4.758674073964357,
+            "logged_paper_agg_time_seconds_mean": 30.721751480461098
+          },
+          "logged_configuration": {
+            "n_clients": [
+              "8"
+            ],
+            "execution_mode": [
+              "sequential_clients_v1"
+            ],
+            "client_threads": [
+              "4"
+            ],
+            "quantization_bits": [
+              "16"
+            ],
+            "quantization_alpha": [
+              "20.0"
+            ],
+            "logged_device": "cpu"
+          }
+        },
+        {
+          "paper_label": "SAMP sim. (Paillier)",
+          "dataset": "CIFAR-100",
+          "run_id": "CIFAR100_SAMP_20260821_095448",
+          "source": "log/SAMP_phase_timing.csv",
+          "source_sha256": "335fb5d56f2d498c351423dc1d3fb045b0afd0b294f2d9d6cac261ea28caf464",
+          "execution_log": "log/CIFAR100_SAMP_20260821_095448.log",
+          "execution_log_sha256": "9fed94e92f28ccb3296c745e0f3666bf810865256acc29e40f0c1b1cd30182e0",
+          "rows": 50,
+          "epochs": [
+            0,
+            49
+          ],
+          "final_accuracy_percent": 39.589999999999996,
+          "final_loss": 4.035,
+          "derived_paper_metrics": {
+            "communication_mb_mean": 21.8664312,
+            "client_encryption_max_seconds_mean": 51.84985654912423,
+            "homomorphic_aggregation_seconds_mean": 1.4097623238759116,
+            "aggregation_seconds": 53.25961887300014,
+            "centralized_decrypt_or_combine_seconds_mean": 14.649944424540736,
+            "logged_verification_milliseconds_mean": 8.28739014454186,
+            "logged_paper_agg_time_seconds_mean": 53.48579162882175
+          },
+          "logged_configuration": {
+            "n_clients": [
+              "8"
+            ],
+            "execution_mode": [
+              "sequential_clients_v1"
+            ],
+            "client_threads": [
+              "4"
+            ],
+            "quantization_bits": [
+              "16"
+            ],
+            "quantization_alpha": [
+              "20.0"
+            ],
+            "logged_device": "cpu"
+          }
+        },
+        {
+          "paper_label": "SAMP sim. (BFV)",
+          "dataset": "MNIST",
+          "run_id": "MNIST_T-BFV_20260818_081006",
+          "source": "log/T_BFV_phase_timing.csv",
+          "source_sha256": "6a2eb75567efc806c6f38d69ef07b22b94479cab6cc5cd2c45b3b296a267f308",
+          "execution_log": "log/MNIST_T-BFV_20260818_081006.log",
+          "execution_log_sha256": "d89dff5387d918ec54277584d36f4e9f3d88f9bfcd70c30a9b8ef9c49f829f82",
+          "rows": 49,
+          "epochs": [
+            1,
+            49
+          ],
+          "final_accuracy_percent": 99.17,
+          "final_loss": 0.028,
+          "derived_paper_metrics": {
+            "communication_mb_mean": 38.05627773469388,
+            "client_encryption_max_seconds_mean": 0.05307435172096807,
+            "homomorphic_aggregation_seconds_mean": 0.18142823002548242,
+            "aggregation_seconds": 0.2345025817464505,
+            "centralized_decrypt_or_combine_seconds_mean": 0.022419310521752556,
+            "logged_verification_milliseconds_mean": null,
+            "logged_paper_agg_time_seconds_mean": 0.2364439294787542
+          },
+          "logged_configuration": {
+            "n_clients": [
+              "8"
+            ],
+            "execution_mode": [
+              "sequential_clients_v1"
+            ],
+            "client_threads": [
+              "4"
+            ],
+            "quantization_bits": [
+              "16"
+            ],
+            "quantization_alpha": [
+              "5.0"
+            ],
+            "logged_device": "cpu"
+          }
+        },
+        {
+          "paper_label": "SAMP sim. (BFV)",
+          "dataset": "CIFAR-10",
+          "run_id": "CIFAR10_T-BFV_20260818_190728",
+          "source": "log/T_BFV_phase_timing.csv",
+          "source_sha256": "6a2eb75567efc806c6f38d69ef07b22b94479cab6cc5cd2c45b3b296a267f308",
+          "execution_log": "log/CIFAR10_T-BFV_20260818_190728.log",
+          "execution_log_sha256": "1b91e3eb2302c656c32520cc2e139ce37b8a55e6c97ff69545a3c4188f5cff7d",
+          "rows": 50,
+          "epochs": [
+            0,
+            49
+          ],
+          "final_accuracy_percent": 77.03999999999999,
+          "final_loss": 0.822,
+          "derived_paper_metrics": {
+            "communication_mb_mean": 231.79601938,
+            "client_encryption_max_seconds_mean": 0.3121718559926376,
+            "homomorphic_aggregation_seconds_mean": 1.0422198211960494,
+            "aggregation_seconds": 1.354391677188687,
+            "centralized_decrypt_or_combine_seconds_mean": 0.1322880917461589,
+            "logged_verification_milliseconds_mean": null,
+            "logged_paper_agg_time_seconds_mean": 1.3650829424196855
+          },
+          "logged_configuration": {
+            "n_clients": [
+              "8"
+            ],
+            "execution_mode": [
+              "sequential_clients_v1"
+            ],
+            "client_threads": [
+              "4"
+            ],
+            "quantization_bits": [
+              "16"
+            ],
+            "quantization_alpha": [
+              "20.0"
+            ],
+            "logged_device": "cpu"
+          }
+        },
+        {
+          "paper_label": "SAMP sim. (BFV)",
+          "dataset": "CIFAR-100",
+          "run_id": "CIFAR100_T-BFV_20260821_045410",
+          "source": "log/T_BFV_phase_timing.csv",
+          "source_sha256": "6a2eb75567efc806c6f38d69ef07b22b94479cab6cc5cd2c45b3b296a267f308",
+          "execution_log": "log/CIFAR100_T-BFV_20260821_045410.log",
+          "execution_log_sha256": "ec5799f926fa8bab4bcd77e650daa876525e85a925c10d5595b7a7df9c0911d4",
+          "rows": 50,
+          "epochs": [
+            0,
+            49
+          ],
+          "final_accuracy_percent": 39.589999999999996,
+          "final_loss": 4.035,
+          "derived_paper_metrics": {
+            "communication_mb_mean": 404.77741024,
+            "client_encryption_max_seconds_mean": 0.5434184627886861,
+            "homomorphic_aggregation_seconds_mean": 1.8426998148905114,
+            "aggregation_seconds": 2.3861182776791976,
+            "centralized_decrypt_or_combine_seconds_mean": 0.2310141510516405,
+            "logged_verification_milliseconds_mean": null,
+            "logged_paper_agg_time_seconds_mean": 2.4039142450271176
+          },
+          "logged_configuration": {
+            "n_clients": [
+              "8"
+            ],
+            "execution_mode": [
+              "sequential_clients_v1"
+            ],
+            "client_threads": [
+              "4"
+            ],
+            "quantization_bits": [
+              "16"
+            ],
+            "quantization_alpha": [
+              "20.0"
+            ],
+            "logged_device": "cpu"
+          }
+        }
+      ],
+      "derivations": {
+        "communication_mb": "mean(uplink_bytes) / 1e6",
+        "aggregation_seconds": "mean(client_encrypt_max_seconds + server_homomorphic_aggregate_seconds); this is the scope printed in the paper and intentionally excludes encoding/proof/serialization columns included by some legacy paper_agg_time_seconds rows",
+        "accuracy_percent": "accuracy at the final logged epoch",
+        "trajectory": "accuracy and loss in epoch order"
+      }
+    },
+    "cifar100_alpha_sensitivity": {
+      "runs": [
+        {
+          "paper_label": "SAMP sim. (BFV), alpha=1",
+          "dataset": "CIFAR-100",
+          "run_id": "CIFAR100_T-BFV_20260823_135738",
+          "source": "log/T_BFV_phase_timing.csv",
+          "source_sha256": "6a2eb75567efc806c6f38d69ef07b22b94479cab6cc5cd2c45b3b296a267f308",
+          "execution_log": "log/CIFAR100_T-BFV_20260823_135738.log",
+          "execution_log_sha256": "608d7226645887b0d259e12fbd657d85fc733f04dd25a72f9d74cef19e1eaaa2",
+          "rows": 25,
+          "epochs": [
+            0,
+            24
+          ],
+          "final_accuracy_percent": 0.9900000000000001,
+          "final_loss": 471121.875,
+          "derived_paper_metrics": {
+            "communication_mb_mean": 404.77721716,
+            "client_encryption_max_seconds_mean": 0.530043980870396,
+            "homomorphic_aggregation_seconds_mean": 1.8332145194709302,
+            "aggregation_seconds": 2.3632585003413262,
+            "centralized_decrypt_or_combine_seconds_mean": 0.23204134682193397,
+            "logged_verification_milliseconds_mean": null,
+            "logged_paper_agg_time_seconds_mean": 2.381672905255109
+          },
+          "logged_configuration": {
+            "n_clients": [
+              "8"
+            ],
+            "execution_mode": [
+              "sequential_clients_v1"
+            ],
+            "client_threads": [
+              "4"
+            ],
+            "quantization_bits": [
+              "16"
+            ],
+            "quantization_alpha": [
+              "1.0"
+            ],
+            "logged_device": "cpu"
+          }
+        },
+        {
+          "paper_label": "SAMP sim. (BFV), alpha=2.5",
+          "dataset": "CIFAR-100",
+          "run_id": "CIFAR100_T-BFV_20260823_144722",
+          "source": "log/T_BFV_phase_timing.csv",
+          "source_sha256": "6a2eb75567efc806c6f38d69ef07b22b94479cab6cc5cd2c45b3b296a267f308",
+          "execution_log": "log/CIFAR100_T-BFV_20260823_144722.log",
+          "execution_log_sha256": "54a85b14ab7183b0c03e33a5147efd348f5447522102d49940307d9b2e3cb794",
+          "rows": 25,
+          "epochs": [
+            0,
+            24
+          ],
+          "final_accuracy_percent": 1.76,
+          "final_loss": 489.09,
+          "derived_paper_metrics": {
+            "communication_mb_mean": 404.77614948,
+            "client_encryption_max_seconds_mean": 0.5308834500983357,
+            "homomorphic_aggregation_seconds_mean": 1.8428354806266725,
+            "aggregation_seconds": 2.3737189307250084,
+            "centralized_decrypt_or_combine_seconds_mean": 0.2337275457754731,
+            "logged_verification_milliseconds_mean": null,
+            "logged_paper_agg_time_seconds_mean": 2.3921111113764346
+          },
+          "logged_configuration": {
+            "n_clients": [
+              "8"
+            ],
+            "execution_mode": [
+              "sequential_clients_v1"
+            ],
+            "client_threads": [
+              "4"
+            ],
+            "quantization_bits": [
+              "16"
+            ],
+            "quantization_alpha": [
+              "2.5"
+            ],
+            "logged_device": "cpu"
+          }
+        },
+        {
+          "paper_label": "SAMP sim. (BFV), alpha=5",
+          "dataset": "CIFAR-100",
+          "run_id": "CIFAR100_T-BFV_20260823_153406",
+          "source": "log/T_BFV_phase_timing.csv",
+          "source_sha256": "6a2eb75567efc806c6f38d69ef07b22b94479cab6cc5cd2c45b3b296a267f308",
+          "execution_log": "log/CIFAR100_T-BFV_20260823_153406.log",
+          "execution_log_sha256": "aa28c34e86176e136d2db74b6b672be0df048bbff4b127c1799f9539e377b493",
+          "rows": 25,
+          "epochs": [
+            0,
+            24
+          ],
+          "final_accuracy_percent": 6.550000000000001,
+          "final_loss": 47.212,
+          "derived_paper_metrics": {
+            "communication_mb_mean": 404.77708104000004,
+            "client_encryption_max_seconds_mean": 0.5322722834162414,
+            "homomorphic_aggregation_seconds_mean": 1.8078658331371844,
+            "aggregation_seconds": 2.340138116553426,
+            "centralized_decrypt_or_combine_seconds_mean": 0.2293140447884798,
+            "logged_verification_milliseconds_mean": null,
+            "logged_paper_agg_time_seconds_mean": 2.3583818259462714
+          },
+          "logged_configuration": {
+            "n_clients": [
+              "8"
+            ],
+            "execution_mode": [
+              "sequential_clients_v1"
+            ],
+            "client_threads": [
+              "4"
+            ],
+            "quantization_bits": [
+              "16"
+            ],
+            "quantization_alpha": [
+              "5.0"
+            ],
+            "logged_device": "cpu"
+          }
+        }
+      ],
+      "alpha_20_source": {
+        "run_id": "CIFAR100_T-BFV_20260821_045410",
+        "source": "log/T_BFV_phase_timing.csv",
+        "reported_epoch": 24
+      }
+    },
+    "full_cost_figure_and_supplemental_table": {
+      "runs": [
+        {
+          "paper_label": "FedAvg",
+          "dataset": "MNIST",
+          "run_id": "MNIST_FedAvg_20260818_230552",
+          "source": "log/FedAvg_phase_timing.csv",
+          "source_sha256": "8b24852dce9222a3611d80fe9acb9debdab7b40dd3d9adac9541ddb1cff92f8a",
+          "execution_log": "log/MNIST_FedAvg_20260818_230552.log",
+          "execution_log_sha256": "352fc029cae42c5f7e2d68962533cc7c2c39a10570258dd3c6a25d56af852ba3",
+          "rows": 50,
+          "epochs": [
+            0,
+            49
+          ],
+          "final_accuracy_percent": 99.18,
+          "final_loss": 0.028,
+          "derived_paper_metrics": {
+            "communication_mb_mean": 3.20012,
+            "client_encryption_max_seconds_mean": 0.0,
+            "homomorphic_aggregation_seconds_mean": 0.007733356370590627,
+            "aggregation_seconds": 0.007733356370590627,
+            "centralized_decrypt_or_combine_seconds_mean": 0.0,
+            "logged_verification_milliseconds_mean": null,
+            "logged_paper_agg_time_seconds_mean": 0.007733356370590627
+          },
+          "logged_configuration": {
+            "n_clients": [
+              "8"
+            ],
+            "execution_mode": [
+              "sequential_clients_v1"
+            ],
+            "client_threads": [
+              "4"
+            ],
+            "quantization_bits": [
+              "16"
+            ],
+            "quantization_alpha": [
+              "5.0"
+            ],
+            "logged_device": "cpu"
+          }
+        },
+        {
+          "paper_label": "FedAvg",
+          "dataset": "CIFAR-10",
+          "run_id": "CIFAR10_FedAvg_20260818_231628",
+          "source": "log/FedAvg_phase_timing.csv",
+          "source_sha256": "8b24852dce9222a3611d80fe9acb9debdab7b40dd3d9adac9541ddb1cff92f8a",
+          "execution_log": "log/CIFAR10_FedAvg_20260818_231628.log",
+          "execution_log_sha256": "7fa92748d34de8a183d83f8a6882a8d346b3812e734a71456580724fe9e29ce3",
+          "rows": 50,
+          "epochs": [
+            0,
+            49
+          ],
+          "final_accuracy_percent": 77.27000000000001,
+          "final_loss": 0.823,
+          "derived_paper_metrics": {
+            "communication_mb_mean": 19.73872,
+            "client_encryption_max_seconds_mean": 0.0,
+            "homomorphic_aggregation_seconds_mean": 0.046102905296720564,
+            "aggregation_seconds": 0.046102905296720564,
+            "centralized_decrypt_or_combine_seconds_mean": 0.0,
+            "logged_verification_milliseconds_mean": null,
+            "logged_paper_agg_time_seconds_mean": 0.046102905296720564
+          },
+          "logged_configuration": {
+            "n_clients": [
+              "8"
+            ],
+            "execution_mode": [
+              "sequential_clients_v1"
+            ],
+            "client_threads": [
+              "4"
+            ],
+            "quantization_bits": [
+              "16"
+            ],
+            "quantization_alpha": [
+              "20.0"
+            ],
+            "logged_device": "cpu"
+          }
+        },
+        {
+          "paper_label": "FedAvg",
+          "dataset": "CIFAR-100",
+          "run_id": "CIFAR100_FedAvg_20260821_015929",
+          "source": "log/FedAvg_phase_timing.csv",
+          "source_sha256": "8b24852dce9222a3611d80fe9acb9debdab7b40dd3d9adac9541ddb1cff92f8a",
+          "execution_log": "log/CIFAR100_FedAvg_20260821_015929.log",
+          "execution_log_sha256": "66d848bda8a8b5ff07db04642f31c045c6324ee8ca83ec63bb8133a16d07f978",
+          "rows": 50,
+          "epochs": [
+            0,
+            49
+          ],
+          "final_accuracy_percent": 49.99,
+          "final_loss": 1.83,
+          "derived_paper_metrics": {
+            "communication_mb_mean": 34.22896,
+            "client_encryption_max_seconds_mean": 0.0,
+            "homomorphic_aggregation_seconds_mean": 0.08114326238166542,
+            "aggregation_seconds": 0.08114326238166542,
+            "centralized_decrypt_or_combine_seconds_mean": 0.0,
+            "logged_verification_milliseconds_mean": null,
+            "logged_paper_agg_time_seconds_mean": 0.08114326238166542
+          },
+          "logged_configuration": {
+            "n_clients": [
+              "8"
+            ],
+            "execution_mode": [
+              "sequential_clients_v1"
+            ],
+            "client_threads": [
+              "4"
+            ],
+            "quantization_bits": [
+              "16"
+            ],
+            "quantization_alpha": [
+              "20.0"
+            ],
+            "logged_device": "cpu"
+          }
+        },
+        {
+          "paper_label": "BatchCrypt",
+          "dataset": "MNIST",
+          "run_id": "MNIST_BatchCrypt_20260818_082143",
+          "source": "log/BatchCrypt_phase_timing.csv",
+          "source_sha256": "9c61141c8ea42e45e322d6a438ae057149f910af345cc8d604b7222870b85959",
+          "execution_log": "log/MNIST_BatchCrypt_20260818_082143.log",
+          "execution_log_sha256": "bd73b2762b9d419e2c2d459f078024463accda9e34012722cd298f94a1dac2b2",
+          "rows": 50,
+          "epochs": [
+            0,
+            49
+          ],
+          "final_accuracy_percent": 99.17,
+          "final_loss": 0.028,
+          "derived_paper_metrics": {
+            "communication_mb_mean": 2.04368972,
+            "client_encryption_max_seconds_mean": 5.3102028513373805,
+            "homomorphic_aggregation_seconds_mean": 0.13412121440749616,
+            "aggregation_seconds": 5.444324065744877,
+            "centralized_decrypt_or_combine_seconds_mean": 4.5463669877965005,
+            "logged_verification_milliseconds_mean": null,
+            "logged_paper_agg_time_seconds_mean": 5.46409214076586
+          },
+          "logged_configuration": {
+            "n_clients": [
+              "8"
+            ],
+            "execution_mode": [
+              "sequential_clients_v1"
+            ],
+            "client_threads": [
+              "4"
+            ],
+            "quantization_bits": [
+              "16"
+            ],
+            "quantization_alpha": [
+              "5.0"
+            ],
+            "logged_device": "cpu"
+          }
+        },
+        {
+          "paper_label": "BatchCrypt",
+          "dataset": "CIFAR-10",
+          "run_id": "CIFAR10_BatchCrypt_20260818_095410",
+          "source": "log/BatchCrypt_phase_timing.csv",
+          "source_sha256": "9c61141c8ea42e45e322d6a438ae057149f910af345cc8d604b7222870b85959",
+          "execution_log": "log/CIFAR10_BatchCrypt_20260818_095410.log",
+          "execution_log_sha256": "45b115bf67af99f65d985cfa0acac63752e0f7960428613739c010f89c7ca812",
+          "rows": 50,
+          "epochs": [
+            0,
+            49
+          ],
+          "final_accuracy_percent": 77.03999999999999,
+          "final_loss": 0.822,
+          "derived_paper_metrics": {
+            "communication_mb_mean": 12.60273426,
+            "client_encryption_max_seconds_mean": 11.823894694936461,
+            "homomorphic_aggregation_seconds_mean": 0.8114408541936428,
+            "aggregation_seconds": 12.635335549130104,
+            "centralized_decrypt_or_combine_seconds_mean": 8.33608009760268,
+            "logged_verification_milliseconds_mean": null,
+            "logged_paper_agg_time_seconds_mean": 12.762634325711987
+          },
+          "logged_configuration": {
+            "n_clients": [
+              "8"
+            ],
+            "execution_mode": [
+              "sequential_clients_v1"
+            ],
+            "client_threads": [
+              "4"
+            ],
+            "quantization_bits": [
+              "16"
+            ],
+            "quantization_alpha": [
+              "20.0"
+            ],
+            "logged_device": "cpu"
+          }
+        },
+        {
+          "paper_label": "BatchCrypt",
+          "dataset": "CIFAR-100",
+          "run_id": "CIFAR100_BatchCrypt_20260821_063032",
+          "source": "log/BatchCrypt_phase_timing.csv",
+          "source_sha256": "9c61141c8ea42e45e322d6a438ae057149f910af345cc8d604b7222870b85959",
+          "execution_log": "log/CIFAR100_BatchCrypt_20260821_063032.log",
+          "execution_log_sha256": "f6ecf01000083293dcb61a6c041598a7ec0949b690a423af4f31a3cd1d70c7f3",
+          "rows": 50,
+          "epochs": [
+            0,
+            49
+          ],
+          "final_accuracy_percent": 39.589999999999996,
+          "final_loss": 4.035,
+          "derived_paper_metrics": {
+            "communication_mb_mean": 21.84525948,
+            "client_encryption_max_seconds_mean": 17.221611694600433,
+            "homomorphic_aggregation_seconds_mean": 1.405079871825874,
+            "aggregation_seconds": 18.626691566426306,
+            "centralized_decrypt_or_combine_seconds_mean": 11.293675698512233,
+            "logged_verification_milliseconds_mean": null,
+            "logged_paper_agg_time_seconds_mean": 18.844696173970586
+          },
+          "logged_configuration": {
+            "n_clients": [
+              "8"
+            ],
+            "execution_mode": [
+              "sequential_clients_v1"
+            ],
+            "client_threads": [
+              "4"
+            ],
+            "quantization_bits": [
+              "16"
+            ],
+            "quantization_alpha": [
+              "20.0"
+            ],
+            "logged_device": "cpu"
+          }
+        },
+        {
+          "paper_label": "PE-FedAvg",
+          "dataset": "MNIST",
+          "run_id": "MNIST_CKKS_20260819_001012",
+          "source": "log/CKKS_phase_timing.csv",
+          "source_sha256": "063f686c3ad9f5ce6671868beef06f226d05e87be77445e480f1874cd59bcc28",
+          "execution_log": "log/MNIST_CKKS_20260819_001012.log",
+          "execution_log_sha256": "5b611a1faf024b30877b2858a17071442ad76923e4737b6168fa424d1ab5d0d9",
+          "rows": 50,
+          "epochs": [
+            0,
+            49
+          ],
+          "final_accuracy_percent": 99.18,
+          "final_loss": 0.027,
+          "derived_paper_metrics": {
+            "communication_mb_mean": 29.163063140000002,
+            "client_encryption_max_seconds_mean": 0.2512068096688017,
+            "homomorphic_aggregation_seconds_mean": 0.188667337349616,
+            "aggregation_seconds": 0.4398741470184177,
+            "centralized_decrypt_or_combine_seconds_mean": 0.0,
+            "logged_verification_milliseconds_mean": null,
+            "logged_paper_agg_time_seconds_mean": 0.4398741470184177
+          },
+          "logged_configuration": {
+            "n_clients": [
+              "8"
+            ],
+            "execution_mode": [
+              "sequential_clients_v1"
+            ],
+            "client_threads": [
+              "4"
+            ],
+            "quantization_bits": [
+              "16"
+            ],
+            "quantization_alpha": [
+              "5.0"
+            ],
+            "logged_device": "cpu"
+          }
+        },
+        {
+          "paper_label": "PE-FedAvg",
+          "dataset": "CIFAR-10",
+          "run_id": "CIFAR10_CKKS_20260819_002219",
+          "source": "log/CKKS_phase_timing.csv",
+          "source_sha256": "063f686c3ad9f5ce6671868beef06f226d05e87be77445e480f1874cd59bcc28",
+          "execution_log": "log/CIFAR10_CKKS_20260819_002219.log",
+          "execution_log_sha256": "5e150ed2e8927fcd93deaef0f73b842d2a94e64fa9fd90c24cc1c8ec8c8af352",
+          "rows": 50,
+          "epochs": [
+            0,
+            49
+          ],
+          "final_accuracy_percent": 77.41,
+          "final_loss": 0.833,
+          "derived_paper_metrics": {
+            "communication_mb_mean": 177.62366968,
+            "client_encryption_max_seconds_mean": 0.5523713949276134,
+            "homomorphic_aggregation_seconds_mean": 1.1090588334808127,
+            "aggregation_seconds": 1.6614302284084261,
+            "centralized_decrypt_or_combine_seconds_mean": 0.0,
+            "logged_verification_milliseconds_mean": null,
+            "logged_paper_agg_time_seconds_mean": 1.6614302284084261
+          },
+          "logged_configuration": {
+            "n_clients": [
+              "8"
+            ],
+            "execution_mode": [
+              "sequential_clients_v1"
+            ],
+            "client_threads": [
+              "4"
+            ],
+            "quantization_bits": [
+              "16"
+            ],
+            "quantization_alpha": [
+              "20.0"
+            ],
+            "logged_device": "cpu"
+          }
+        },
+        {
+          "paper_label": "PE-FedAvg",
+          "dataset": "CIFAR-100",
+          "run_id": "CIFAR100_CKKS_20260821_032048",
+          "source": "log/CKKS_phase_timing.csv",
+          "source_sha256": "063f686c3ad9f5ce6671868beef06f226d05e87be77445e480f1874cd59bcc28",
+          "execution_log": "log/CIFAR100_CKKS_20260821_032048.log",
+          "execution_log_sha256": "acdc5e9785c665b5a37380b153e9a6949207d2f2c0e37e32d727162aa3237cc6",
+          "rows": 50,
+          "epochs": [
+            0,
+            49
+          ],
+          "final_accuracy_percent": 49.81,
+          "final_loss": 1.836,
+          "derived_paper_metrics": {
+            "communication_mb_mean": 310.17990956,
+            "client_encryption_max_seconds_mean": 0.8244815757451579,
+            "homomorphic_aggregation_seconds_mean": 1.9412924300180747,
+            "aggregation_seconds": 2.7657740057632325,
+            "centralized_decrypt_or_combine_seconds_mean": 0.0,
+            "logged_verification_milliseconds_mean": null,
+            "logged_paper_agg_time_seconds_mean": 2.7657740057632325
+          },
+          "logged_configuration": {
+            "n_clients": [
+              "8"
+            ],
+            "execution_mode": [
+              "sequential_clients_v1"
+            ],
+            "client_threads": [
+              "4"
+            ],
+            "quantization_bits": [
+              "16"
+            ],
+            "quantization_alpha": [
+              "20.0"
+            ],
+            "logged_device": "cpu"
+          }
+        },
+        {
+          "paper_label": "SAMP sim. (Paillier)",
+          "dataset": "MNIST",
+          "run_id": "MNIST_SAMP_20260818_091028",
+          "source": "log/SAMP_phase_timing.csv",
+          "source_sha256": "335fb5d56f2d498c351423dc1d3fb045b0afd0b294f2d9d6cac261ea28caf464",
+          "execution_log": "log/MNIST_SAMP_20260818_091028.log",
+          "execution_log_sha256": "a78c561237c9e11027491c470f0eecde43362b7b8afe9b9aa33ae347b9dd2973",
+          "rows": 50,
+          "epochs": [
+            0,
+            49
+          ],
+          "final_accuracy_percent": 99.17,
+          "final_loss": 0.028,
+          "derived_paper_metrics": {
+            "communication_mb_mean": 2.0441653,
+            "client_encryption_max_seconds_mean": 4.817016536998563,
+            "homomorphic_aggregation_seconds_mean": 0.1307121256040409,
+            "aggregation_seconds": 4.947728662602604,
+            "centralized_decrypt_or_combine_seconds_mean": 1.369179116128944,
+            "logged_verification_milliseconds_mean": 0.8714509150013328,
+            "logged_paper_agg_time_seconds_mean": 4.968987227864563
+          },
+          "logged_configuration": {
+            "n_clients": [
+              "8"
+            ],
+            "execution_mode": [
+              "sequential_clients_v1"
+            ],
+            "client_threads": [
+              "4"
+            ],
+            "quantization_bits": [
+              "16"
+            ],
+            "quantization_alpha": [
+              "5.0"
+            ],
+            "logged_device": "cpu"
+          }
+        },
+        {
+          "paper_label": "SAMP sim. (Paillier)",
+          "dataset": "CIFAR-10",
+          "run_id": "CIFAR10_SAMP_20260818_131325",
+          "source": "log/SAMP_phase_timing.csv",
+          "source_sha256": "335fb5d56f2d498c351423dc1d3fb045b0afd0b294f2d9d6cac261ea28caf464",
+          "execution_log": "log/CIFAR10_SAMP_20260818_131325.log",
+          "execution_log_sha256": "6773e2ce39f2eb7443032630b7b2f0db80d5524cd4658db6dcb5cd2da27817b7",
+          "rows": 50,
+          "epochs": [
+            0,
+            49
+          ],
+          "final_accuracy_percent": 77.03999999999999,
+          "final_loss": 0.822,
+          "derived_paper_metrics": {
+            "communication_mb_mean": 12.60058686,
+            "client_encryption_max_seconds_mean": 29.778614991228096,
+            "homomorphic_aggregation_seconds_mean": 0.8127833394845948,
+            "aggregation_seconds": 30.591398330712693,
+            "centralized_decrypt_or_combine_seconds_mean": 8.434706284175627,
+            "logged_verification_milliseconds_mean": 4.758674073964357,
+            "logged_paper_agg_time_seconds_mean": 30.721751480461098
+          },
+          "logged_configuration": {
+            "n_clients": [
+              "8"
+            ],
+            "execution_mode": [
+              "sequential_clients_v1"
+            ],
+            "client_threads": [
+              "4"
+            ],
+            "quantization_bits": [
+              "16"
+            ],
+            "quantization_alpha": [
+              "20.0"
+            ],
+            "logged_device": "cpu"
+          }
+        },
+        {
+          "paper_label": "SAMP sim. (Paillier)",
+          "dataset": "CIFAR-100",
+          "run_id": "CIFAR100_SAMP_20260821_095448",
+          "source": "log/SAMP_phase_timing.csv",
+          "source_sha256": "335fb5d56f2d498c351423dc1d3fb045b0afd0b294f2d9d6cac261ea28caf464",
+          "execution_log": "log/CIFAR100_SAMP_20260821_095448.log",
+          "execution_log_sha256": "9fed94e92f28ccb3296c745e0f3666bf810865256acc29e40f0c1b1cd30182e0",
+          "rows": 50,
+          "epochs": [
+            0,
+            49
+          ],
+          "final_accuracy_percent": 39.589999999999996,
+          "final_loss": 4.035,
+          "derived_paper_metrics": {
+            "communication_mb_mean": 21.8664312,
+            "client_encryption_max_seconds_mean": 51.84985654912423,
+            "homomorphic_aggregation_seconds_mean": 1.4097623238759116,
+            "aggregation_seconds": 53.25961887300014,
+            "centralized_decrypt_or_combine_seconds_mean": 14.649944424540736,
+            "logged_verification_milliseconds_mean": 8.28739014454186,
+            "logged_paper_agg_time_seconds_mean": 53.48579162882175
+          },
+          "logged_configuration": {
+            "n_clients": [
+              "8"
+            ],
+            "execution_mode": [
+              "sequential_clients_v1"
+            ],
+            "client_threads": [
+              "4"
+            ],
+            "quantization_bits": [
+              "16"
+            ],
+            "quantization_alpha": [
+              "20.0"
+            ],
+            "logged_device": "cpu"
+          }
+        },
+        {
+          "paper_label": "SAMP sim. (BFV)",
+          "dataset": "MNIST",
+          "run_id": "MNIST_T-BFV_20260818_081006",
+          "source": "log/T_BFV_phase_timing.csv",
+          "source_sha256": "6a2eb75567efc806c6f38d69ef07b22b94479cab6cc5cd2c45b3b296a267f308",
+          "execution_log": "log/MNIST_T-BFV_20260818_081006.log",
+          "execution_log_sha256": "d89dff5387d918ec54277584d36f4e9f3d88f9bfcd70c30a9b8ef9c49f829f82",
+          "rows": 49,
+          "epochs": [
+            1,
+            49
+          ],
+          "final_accuracy_percent": 99.17,
+          "final_loss": 0.028,
+          "derived_paper_metrics": {
+            "communication_mb_mean": 38.05627773469388,
+            "client_encryption_max_seconds_mean": 0.05307435172096807,
+            "homomorphic_aggregation_seconds_mean": 0.18142823002548242,
+            "aggregation_seconds": 0.2345025817464505,
+            "centralized_decrypt_or_combine_seconds_mean": 0.022419310521752556,
+            "logged_verification_milliseconds_mean": null,
+            "logged_paper_agg_time_seconds_mean": 0.2364439294787542
+          },
+          "logged_configuration": {
+            "n_clients": [
+              "8"
+            ],
+            "execution_mode": [
+              "sequential_clients_v1"
+            ],
+            "client_threads": [
+              "4"
+            ],
+            "quantization_bits": [
+              "16"
+            ],
+            "quantization_alpha": [
+              "5.0"
+            ],
+            "logged_device": "cpu"
+          }
+        },
+        {
+          "paper_label": "SAMP sim. (BFV)",
+          "dataset": "CIFAR-10",
+          "run_id": "CIFAR10_T-BFV_20260818_190728",
+          "source": "log/T_BFV_phase_timing.csv",
+          "source_sha256": "6a2eb75567efc806c6f38d69ef07b22b94479cab6cc5cd2c45b3b296a267f308",
+          "execution_log": "log/CIFAR10_T-BFV_20260818_190728.log",
+          "execution_log_sha256": "1b91e3eb2302c656c32520cc2e139ce37b8a55e6c97ff69545a3c4188f5cff7d",
+          "rows": 50,
+          "epochs": [
+            0,
+            49
+          ],
+          "final_accuracy_percent": 77.03999999999999,
+          "final_loss": 0.822,
+          "derived_paper_metrics": {
+            "communication_mb_mean": 231.79601938,
+            "client_encryption_max_seconds_mean": 0.3121718559926376,
+            "homomorphic_aggregation_seconds_mean": 1.0422198211960494,
+            "aggregation_seconds": 1.354391677188687,
+            "centralized_decrypt_or_combine_seconds_mean": 0.1322880917461589,
+            "logged_verification_milliseconds_mean": null,
+            "logged_paper_agg_time_seconds_mean": 1.3650829424196855
+          },
+          "logged_configuration": {
+            "n_clients": [
+              "8"
+            ],
+            "execution_mode": [
+              "sequential_clients_v1"
+            ],
+            "client_threads": [
+              "4"
+            ],
+            "quantization_bits": [
+              "16"
+            ],
+            "quantization_alpha": [
+              "20.0"
+            ],
+            "logged_device": "cpu"
+          }
+        },
+        {
+          "paper_label": "SAMP sim. (BFV)",
+          "dataset": "CIFAR-100",
+          "run_id": "CIFAR100_T-BFV_20260821_045410",
+          "source": "log/T_BFV_phase_timing.csv",
+          "source_sha256": "6a2eb75567efc806c6f38d69ef07b22b94479cab6cc5cd2c45b3b296a267f308",
+          "execution_log": "log/CIFAR100_T-BFV_20260821_045410.log",
+          "execution_log_sha256": "ec5799f926fa8bab4bcd77e650daa876525e85a925c10d5595b7a7df9c0911d4",
+          "rows": 50,
+          "epochs": [
+            0,
+            49
+          ],
+          "final_accuracy_percent": 39.589999999999996,
+          "final_loss": 4.035,
+          "derived_paper_metrics": {
+            "communication_mb_mean": 404.77741024,
+            "client_encryption_max_seconds_mean": 0.5434184627886861,
+            "homomorphic_aggregation_seconds_mean": 1.8426998148905114,
+            "aggregation_seconds": 2.3861182776791976,
+            "centralized_decrypt_or_combine_seconds_mean": 0.2310141510516405,
+            "logged_verification_milliseconds_mean": null,
+            "logged_paper_agg_time_seconds_mean": 2.4039142450271176
+          },
+          "logged_configuration": {
+            "n_clients": [
+              "8"
+            ],
+            "execution_mode": [
+              "sequential_clients_v1"
+            ],
+            "client_threads": [
+              "4"
+            ],
+            "quantization_bits": [
+              "16"
+            ],
+            "quantization_alpha": [
+              "20.0"
+            ],
+            "logged_device": "cpu"
+          }
+        }
+      ],
+      "boundary": "client encryption maximum + homomorphic aggregation + recorded centralized decrypt/combine + legacy verification microbenchmark",
+      "exceptions": {
+        "PE-FedAvg": "decryption not separately measured; total is a lower bound",
+        "CIFAR-100 T-BFV verification": "uses the CIFAR-10 n=8 post-warm-up verification mean of 1.10 ms; the resulting 2.62 s total is an estimate",
+        "MNIST T-BFV": "49 timing rows, epochs 1--49"
+      }
+    },
+    "scalability_figure_and_supplemental_table": {
+      "sources": [
+        {
+          "source": "results/paper_scalability.json",
+          "source_sha256": "c4a6a8fa17c08a49ff7b35df2df61da26a595f7d6faf416eec72eee29bccf558",
+          "top_level_type": "list"
+        },
+        {
+          "source": "results/paper_scalability_cifar10.json",
+          "source_sha256": "6b24f18045ea2cd35fe75ca5fd342b822055b9bf117bec6eca03a80d6d43ec37",
+          "top_level_type": "list"
+        },
+        {
+          "source": "results/paper_scalability_cifar10_n8fix.json",
+          "source_sha256": "f6fb6297cf7d736c0b825f5128d8a52931b6f8f857344ad4c8e2dad110c152f0",
+          "top_level_type": "list"
+        }
+      ],
+      "derivation": "discard run 1 as warm-up; arithmetic mean and sample standard deviation over remaining runs; CIFAR-10 n=8 uses n8fix and n=256 uses the six-run source",
+      "execution_change": "measured runs with 30 local workers for n >= 128"
+    },
+    "scripted_attack_table": {
+      "legacy_sources": [
+        {
+          "source": "results/attack_detection_mnist_n8.json",
+          "source_sha256": "15067840e12108305b08396e2285432e2a4735fbec20bbc5c0f90c025bac3771",
+          "top_level_type": "dict"
+        },
+        {
+          "source": "results/attack_detection_cifar10_n8.json",
+          "source_sha256": "f44c50a2673b5027138dbb88bfc8799291e7de6706a6cb73315d1da402b22aa2",
+          "top_level_type": "dict"
+        },
+        {
+          "source": "results/attack_detection_mnist_n64.json",
+          "source_sha256": "addb343dc7db595d5c6e5ebfd17add4202a1b9eec4e1b9b79ec6313ea5d29b8b",
+          "top_level_type": "dict"
+        }
+      ],
+      "hardened_source": {
+        "source": "real_threshold/evidence/protocol_regression_12seeds.json",
+        "source_sha256": "612bb284b6e0fed2a4a695907135efe07c7fa2c0cf7b4619c9aad6c6e968b324",
+        "source_commit": "8105394017a20c003f268fb0048c9f5a9c9ecd18",
+        "counts": {
+          "legacy_target_ciphertext_recovers_target": {
+            "successes": 12,
+            "trials": 12
+          },
+          "hardened_target_ciphertext_blocked_before_shares": {
+            "successes": 12,
+            "trials": 12
+          },
+          "hardened_aggregate_plus_one_blocked_before_shares": {
+            "successes": 12,
+            "trials": 12
+          },
+          "legacy_public_challenge_orthogonal_forgery_accepts": {
+            "successes": 12,
+            "trials": 12
+          },
+          "hardened_postcommit_challenge_rejects_same_delta": {
+            "successes": 12,
+            "trials": 12
+          },
+          "hardened_honest_transcript_accepts": {
+            "successes": 12,
+            "trials": 12
+          }
+        }
+      },
+      "boundary": "observed outcomes of scripted protocol-invariant tests"
+    },
+    "single_host_bfv_integrated_smoke": {
+      "source": "real_threshold/evidence/bfv_integrated_smoke_v2_5runs.json",
+      "source_sha256": "28dc81605f4a511b9111efabf975fcd5654f4ccad701e77acb8aeae3a09e089e",
+      "source_commit": "9ec5909e11845f3b6911607ca4543464db37d0f7",
+      "independent_process_launches": 5,
+      "configuration": {
+        "clients": 4,
+        "vector_dimension": 10,
+        "key_holder_processes": 3,
+        "projections": 5,
+        "verification_modulus": 2147483647
+      },
+      "timing": {
+        "mean": 0.47424907246604564,
+        "sample_stdev": 0.014821281228101989,
+        "minimum": 0.460706050042063,
+        "maximum": 0.49646520940586925,
+        "samples": [
+          0.49646520940586925,
+          0.4799760258756578,
+          0.47276009526103735,
+          0.4613379817456007,
+          0.460706050042063
+        ]
+      },
+      "boundary": {
+        "client_execution": "in-process benchmark clients",
+        "postcommit_masking": "pairwise X25519 masks in the component experiment",
+        "network": "loopback mutual TLS for BFV key holders",
+        "included": [
+          "client BFV encryption",
+          "pre-encryption board-certified full-cohort roster",
+          "homomorphic aggregation",
+          "quorum-certified exact-ciphertext authorization",
+          "actual OpenFHE partial decryption and loopback transport",
+          "fusion",
+          "board-bound plaintext candidate",
+          "candidate-bound commit/reveal",
+          "five pairwise-masked projection responses",
+          "aggregate projection verification"
+        ],
+        "excluded": [
+          "FL local training",
+          "WAN transport",
+          "multi-host fault domains",
+          "serialization outside the measured Python calls"
+        ]
+      }
+    }
+  },
+  "rendered_figures": [
+    {
+      "source": "paper-source-tmc/IEEE-template/fig/cifar100_quantization.pdf",
+      "source_sha256": "ba040e75eb36e4430d1b7d4165710bfe64b37e49a565999ef2e131d29084ec23"
+    },
+    {
+      "source": "paper-source-tmc/IEEE-template/fig/complete_cost.pdf",
+      "source_sha256": "dd84428e624287139fc6f79b11b6ea0ac5547508ad78e3483fdcce6e347d561c"
+    },
+    {
+      "source": "paper-source-tmc/IEEE-template/fig/scalability_lines.pdf",
+      "source_sha256": "f419f7542268e1d7b64ce28449741fdc6e4818d0bea15d5162631342ab3eceee"
+    }
+  ]
+}
