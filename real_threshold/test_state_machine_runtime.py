@@ -26,7 +26,7 @@ from real_threshold.state_machine_adapters import (
 )
 from real_threshold.state_machine_runtime import DurableRoundRuntime
 from real_threshold.state_machine_store import StateMachineStore
-from real_threshold.test_state_machine import parameters
+from real_threshold.test_state_machine import mask_key, parameters
 
 
 def make_certifier(witness_identities):
@@ -107,11 +107,12 @@ def make_uploads(runtime, identities):
             commitment.commitment_digest,
             index.to_bytes(8, "big"),
             hashlib.sha256(f"offset-{client_id}".encode()).digest(),
+            mask_key(client_id),
             b"joint-proof-unavailable",
             b"",
         )
         uploads.append(
-            sign_record(unsigned, identities[client_id], "SAMP-UPLOAD-RECORD-V1")
+            sign_record(unsigned, identities[client_id], "SAMP-UPLOAD-RECORD-V2")
         )
     return uploads
 
@@ -292,17 +293,20 @@ def test_runtime_stops_after_certificate_failure(tmp_path):
         runtime.apply(lambda machine: None)
 
 
-def test_missing_rostered_upload_aborts_without_shrinking_roster(tmp_path):
+def test_upload_set_below_n_min_aborts_without_shrinking_roster(tmp_path):
+    # The roster has exactly n_min = 3 clients, so one missing upload leaves
+    # fewer than n_min contributors and the round must abort.
     runtime, store, identities, _ = make_runtime(tmp_path)
     advance_to_commitments(runtime, identities)
     uploads = make_uploads(runtime, identities)
 
-    with pytest.raises(ProtocolViolation, match="does not equal the fixed roster"):
+    with pytest.raises(ProtocolViolation, match="fewer than n_min uploads"):
         runtime.apply(
             lambda machine: machine.fix_uploads(
                 uploads[:-1],
                 aggregate([record.ciphertext for record in uploads[:-1]]),
                 aggregate,
+                decryption_set=("p0", "p1"),
             )
         )
 
@@ -341,6 +345,7 @@ def test_unavailable_joint_proof_backend_fails_closed_and_aborts(tmp_path):
                 uploads,
                 aggregate([record.ciphertext for record in uploads]),
                 aggregate,
+                decryption_set=("p0", "p1"),
             )
         )
 
@@ -351,3 +356,50 @@ def test_unavailable_joint_proof_backend_fails_closed_and_aborts(tmp_path):
     ).machine
     assert restored.stage is Stage.ABORTED
     assert restored.abort_reason == "JOINT_PROOF_BACKEND_UNAVAILABLE"
+
+
+def test_durable_runtime_certifies_and_restores_committed_subset(tmp_path):
+    identities = {name: Identity(name) for name in ("p0", "p1", "p2", "p3")}
+    witness_identities = [Identity(f"w{index}") for index in range(4)]
+    backend = Ed25519StateMachineBackend(
+        {name: identity.public_key_bytes for name, identity in identities.items()}
+    )
+    machine = SampRoundStateMachine(
+        parameters(), 7, backend, require_stage_certificates=True
+    )
+    store = StateMachineStore(tmp_path / "round-state.json")
+    runtime = DurableRoundRuntime.create(
+        machine, make_certifier(witness_identities), store
+    )
+    epoch = runtime.machine.parameters.setup_epoch_id
+    runtime.apply(lambda m: m.open_readiness())
+    for client_id, identity in identities.items():
+        record = sign_record(
+            ReadinessRecord(epoch, 7, client_id, True, b""),
+            identity,
+            "SAMP-READINESS-V1",
+        )
+        runtime.apply(lambda m, value=record: m.post_readiness(value))
+    runtime.apply(lambda m: m.fix_roster(tuple(identities)))
+
+    # p3 drops after roster fixation, before committing.
+    commitments = [
+        sign_record(
+            CommitmentRecord(epoch, 7, client_id, f"commit-{client_id}".encode(), b""),
+            identities[client_id],
+            "SAMP-COMMITMENT-RECORD-V1",
+        )
+        for client_id in ("p0", "p1", "p2")
+    ]
+    runtime.apply(lambda m: m.fix_commitments(commitments))
+    assert runtime.machine.committed == ("p0", "p1", "p2")
+
+    restored = DurableRoundRuntime.restore(
+        backend,
+        make_certifier(witness_identities),
+        store,
+        expected_head=runtime.machine.head,
+    )
+    assert restored.machine.roster == ("p0", "p1", "p2", "p3")
+    assert restored.machine.committed == ("p0", "p1", "p2")
+    assert restored.machine.stage is Stage.COMMITMENTS_FIXED

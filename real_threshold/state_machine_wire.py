@@ -23,6 +23,7 @@ from real_threshold.protocol import (
 from real_threshold.state_machine import (
     ZERO_DIGEST,
     BeaconRecord,
+    BlindingShareRecord,
     CandidateRecord,
     CommitmentRecord,
     EpochParameters,
@@ -35,14 +36,21 @@ from real_threshold.state_machine import (
     StateMachineBackend,
     TagRecord,
     UploadRecord,
+    DECRYPTION_SET_REFIX_STAGES,
+    DECRYPTION_SET_STAGES,
     _frame,
+    authorization_digest as _authorization_digest,
+    canonical_decryption_set,
+    decryption_set_payload,
+    decryption_set_refix_payload,
+    validate_mask_public_key,
     _record_digest,
     _sequence,
     _text as _state_text,
 )
 
 
-WIRE_SCHEMA = "samp-round-state-v1"
+WIRE_SCHEMA = "samp-round-state-v7"
 T = TypeVar("T")
 
 
@@ -154,11 +162,11 @@ _PARAMETER_FIELDS = {
     "protocol_version",
     "setup_epoch_id",
     "server_id",
-    "beacon_id",
     "registered_clients",
     "key_holders",
     "threshold",
     "roster_capacity",
+    "min_honest",
     "update_dimension",
     "signed_bits",
     "projections",
@@ -176,11 +184,11 @@ def parameters_to_wire(parameters: EpochParameters) -> dict[str, Any]:
         "protocol_version": parameters.protocol_version,
         "setup_epoch_id": parameters.setup_epoch_id.hex(),
         "server_id": parameters.server_id,
-        "beacon_id": parameters.beacon_id,
         "registered_clients": list(parameters.registered_clients),
         "key_holders": list(parameters.key_holders),
         "threshold": parameters.threshold,
         "roster_capacity": parameters.roster_capacity,
+        "min_honest": parameters.min_honest,
         "update_dimension": parameters.update_dimension,
         "signed_bits": parameters.signed_bits,
         "projections": parameters.projections,
@@ -206,11 +214,11 @@ def parameters_from_wire(value: Any) -> EpochParameters:
         protocol_version=_text(item["protocol_version"], "protocol_version"),
         setup_epoch_id=_hex(item["setup_epoch_id"], "setup_epoch_id", size=32),
         server_id=_text(item["server_id"], "server_id"),
-        beacon_id=_text(item["beacon_id"], "beacon_id"),
         registered_clients=registered,
         key_holders=holders,
         threshold=_uint(item["threshold"], "threshold"),
         roster_capacity=_uint(item["roster_capacity"], "roster_capacity"),
+        min_honest=_uint(item["min_honest"], "min_honest"),
         update_dimension=_uint(item["update_dimension"], "update_dimension"),
         signed_bits=_uint(item["signed_bits"], "signed_bits"),
         projections=_uint(item["projections"], "projections"),
@@ -257,6 +265,7 @@ _RECORD_SCHEMAS: dict[type[Any], tuple[tuple[str, str], ...]] = {
         ("commitment_digest", "digest"),
         ("ciphertext", "bytes"),
         ("private_offset_bundle_digest", "digest"),
+        ("mask_public_key", "digest"),
         ("proof", "bytes"),
         ("signature", "bytes"),
     ),
@@ -290,10 +299,8 @@ _RECORD_SCHEMAS: dict[type[Any], tuple[tuple[str, str], ...]] = {
     BeaconRecord: (
         ("setup_epoch_id", "digest"),
         ("round_id", "uint"),
-        ("signer_id", "text"),
         ("candidate_digest", "digest"),
-        ("output", "bytes"),
-        ("signature", "bytes"),
+        ("output", "digest"),
     ),
     TagRecord: (
         ("setup_epoch_id", "digest"),
@@ -302,6 +309,15 @@ _RECORD_SCHEMAS: dict[type[Any], tuple[tuple[str, str], ...]] = {
         ("candidate_digest", "digest"),
         ("beacon_digest", "digest"),
         ("tags", "integers"),
+        ("proof", "bytes"),
+        ("signature", "bytes"),
+    ),
+    BlindingShareRecord: (
+        ("setup_epoch_id", "digest"),
+        ("round_id", "uint"),
+        ("client_id", "text"),
+        ("authorization_digest", "digest"),
+        ("opening_share", "bytes"),
         ("proof", "bytes"),
         ("signature", "bytes"),
     ),
@@ -484,12 +500,14 @@ _MACHINE_FIELDS = {
     "commitments",
     "uploads",
     "aggregate_ciphertext",
+    "decryption_sets",
     "authorization_digest",
     "partial_decryptions",
     "offsets",
     "candidate",
     "beacon",
     "tags",
+    "fallback_openings",
     "abort_reason",
     "stage_certificates",
 }
@@ -516,6 +534,7 @@ def machine_to_wire(machine: SampRoundStateMachine) -> dict[str, Any]:
             if machine.aggregate_ciphertext is None
             else machine.aggregate_ciphertext.hex()
         ),
+        "decryption_sets": [list(item) for item in machine.decryption_sets],
         "authorization_digest": (
             None
             if machine.authorization_digest is None
@@ -528,6 +547,7 @@ def machine_to_wire(machine: SampRoundStateMachine) -> dict[str, Any]:
         ),
         "beacon": None if machine.beacon is None else record_to_wire(machine.beacon),
         "tags": _ordered_records(machine.tags),
+        "fallback_openings": _ordered_records(machine.fallback_openings),
         "abort_reason": machine.abort_reason,
         "stage_certificates": [
             {"stage": stage.value, "digest": digest.hex()}
@@ -554,19 +574,33 @@ def _record_map(
     return result
 
 
-_ORDERED_STAGES = (
+_SETUP_STAGES = (
     Stage.EPOCH_SETUP,
     Stage.READINESS_OPEN,
     Stage.ROSTER_FIXED,
     Stage.COMMITMENTS_FIXED,
     Stage.UPLOADS_FIXED,
+)
+_RELEASE_STAGES = (
     Stage.DECRYPTION_AUTHORIZED,
     Stage.AGGREGATE_OFFSETS_FIXED,
     Stage.CANDIDATE_FIXED,
     Stage.BEACON_FIXED,
-    Stage.TAGS_FIXED,
-    Stage.ACCEPTED,
 )
+# Between uploads and authorization S may be re-fixed 0..MAX times, in order;
+# after the beacon a round takes exactly one of two acceptance paths.
+_STAGE_PATHS = tuple(
+    _SETUP_STAGES + DECRYPTION_SET_REFIX_STAGES[:refixes] + _RELEASE_STAGES + ending
+    for refixes in range(len(DECRYPTION_SET_REFIX_STAGES) + 1)
+    for ending in (
+        (Stage.TAGS_FIXED, Stage.ACCEPTED),
+        (Stage.FALLBACK_OPENINGS_FIXED, Stage.ACCEPTED),
+    )
+)
+
+
+def _is_path_prefix(stages: tuple[Stage, ...]) -> bool:
+    return any(stages == path[: len(stages)] for path in _STAGE_PATHS)
 
 
 def _stage_reached(history: list[StageSnapshot], stage: Stage) -> bool:
@@ -580,6 +614,15 @@ def _stage_digest(history: list[StageSnapshot], stage: Stage) -> bytes:
     raise ProtocolViolation(f"stage has not been fixed: {stage.value}")
 
 
+def _last_decryption_set_digest(history: list[StageSnapshot]) -> bytes:
+    """Head at which the current S was fixed: the tau_ct(S) transcript head."""
+
+    for snapshot in reversed(history):
+        if snapshot.stage in DECRYPTION_SET_STAGES:
+            return snapshot.digest
+    raise ProtocolViolation("decryption set has not been fixed")
+
+
 def _validate_history(
     history: list[StageSnapshot],
     parameters: EpochParameters,
@@ -590,9 +633,10 @@ def _validate_history(
         raise ProtocolViolation("history head does not match current stage")
     stages = tuple(item.stage for item in history)
     if stages[-1] is Stage.ABORTED:
-        if len(stages) > len(_ORDERED_STAGES) or stages[:-1] != _ORDERED_STAGES[: len(stages) - 1]:
+        prefix = stages[:-1]
+        if not prefix or Stage.ACCEPTED in prefix or not _is_path_prefix(prefix):
             raise ProtocolViolation("aborted history is not a valid stage prefix")
-    elif stages != _ORDERED_STAGES[: len(stages)]:
+    elif not _is_path_prefix(stages):
         raise ProtocolViolation("history is not a valid stage prefix")
 
     previous = ZERO_DIGEST
@@ -633,14 +677,18 @@ def _validate_snapshot_payloads(
     commitments: Mapping[str, CommitmentRecord],
     uploads: Mapping[str, UploadRecord],
     aggregate: bytes | None,
+    decryption_sets: tuple[tuple[str, ...], ...],
     authorization: bytes | None,
     partials: Mapping[str, PartialDecryptionRecord],
     offsets: Mapping[str, OffsetRecord],
     candidate: CandidateRecord | None,
     beacon: BeaconRecord | None,
     tags: Mapping[str, TagRecord],
+    fallback_openings: Mapping[str, BlindingShareRecord],
     abort_reason: str | None,
 ) -> None:
+    committed = [identity for identity in roster if identity in commitments]
+    contributors = [identity for identity in roster if identity in uploads]
     payloads: dict[Stage, bytes] = {
         Stage.EPOCH_SETUP: parameters.payload,
         Stage.READINESS_OPEN: b"SAMP-READINESS-OPEN-V1",
@@ -662,16 +710,20 @@ def _validate_snapshot_payloads(
                 _record_digest(
                     "SAMP-COMMITMENT-RECORD-V1", commitments[identity].payload
                 )
-                for identity in roster
+                for identity in committed
             ]
         )
-    if uploads and aggregate is not None:
-        payloads[Stage.UPLOADS_FIXED] = _sequence(
-            [
-                _record_digest("SAMP-UPLOAD-RECORD-V1", uploads[identity].payload)
-                for identity in roster
-            ]
-        ) + _frame(aggregate)
+    if uploads and aggregate is not None and decryption_sets:
+        payloads[Stage.UPLOADS_FIXED] = (
+            _sequence(
+                [
+                    _record_digest("SAMP-UPLOAD-RECORD-V2", uploads[identity].payload)
+                    for identity in contributors
+                ]
+            )
+            + _frame(aggregate)
+            + decryption_set_payload(decryption_sets[0])
+        )
     if partials and authorization is not None:
         payloads[Stage.DECRYPTION_AUTHORIZED] = _sequence(
             [
@@ -694,13 +746,23 @@ def _validate_snapshot_payloads(
         )
     if beacon is not None:
         payloads[Stage.BEACON_FIXED] = _record_digest(
-            "SAMP-BEACON-RECORD-V1", beacon.payload
+            "SAMP-BEACON-RECORD-V2", beacon.payload
         )
     if tags:
         payloads[Stage.TAGS_FIXED] = _sequence(
             [
                 _record_digest("SAMP-TAG-RECORD-V1", tags[identity].payload)
-                for identity in roster
+                for identity in contributors
+            ]
+        )
+    if fallback_openings:
+        payloads[Stage.FALLBACK_OPENINGS_FIXED] = _sequence(
+            [
+                _record_digest(
+                    "SAMP-BLINDING-SHARE-RECORD-V1",
+                    fallback_openings[identity].payload,
+                )
+                for identity in sorted(fallback_openings)
             ]
         )
     if abort_reason is not None:
@@ -709,6 +771,19 @@ def _validate_snapshot_payloads(
     for snapshot in history:
         if snapshot.stage is Stage.ACCEPTED:
             payload = snapshot.previous_digest
+        elif snapshot.stage in DECRYPTION_SET_REFIX_STAGES:
+            index = DECRYPTION_SET_REFIX_STAGES.index(snapshot.stage) + 1
+            if aggregate is None or index >= len(decryption_sets):
+                raise ProtocolViolation(
+                    f"missing state needed for {snapshot.stage.value} snapshot"
+                )
+            # The replaced S was current at the previous head, for the same c.
+            payload = decryption_set_refix_payload(
+                decryption_sets[index],
+                _authorization_digest(
+                    snapshot.previous_digest, aggregate, decryption_sets[index - 1]
+                ),
+            )
         else:
             try:
                 payload = payloads[snapshot.stage]
@@ -759,7 +834,21 @@ def machine_from_wire(
     )
     offsets = _record_map(item["offsets"], OffsetRecord, "client_id", "offsets")
     tags = _record_map(item["tags"], TagRecord, "client_id", "tags")
-    for records in (readiness, commitments, uploads, partials, offsets, tags):
+    fallback_openings = _record_map(
+        item["fallback_openings"],
+        BlindingShareRecord,
+        "client_id",
+        "fallback_openings",
+    )
+    for records in (
+        readiness,
+        commitments,
+        uploads,
+        partials,
+        offsets,
+        tags,
+        fallback_openings,
+    ):
         _validate_context(records, parameters, round_id)
     if not set(readiness).issubset(parameters.registered_clients):
         raise ProtocolViolation("readiness contains an unregistered identity")
@@ -774,27 +863,32 @@ def machine_from_wire(
     if not set(roster).issubset(parameters.registered_clients):
         raise ProtocolViolation("roster contains an unregistered identity")
     if _stage_reached(history, Stage.ROSTER_FIXED):
-        if not parameters.threshold <= len(roster) <= parameters.roster_capacity:
-            raise ProtocolViolation("fixed roster size is outside epoch bounds")
+        if not parameters.n_min <= len(roster) <= parameters.roster_capacity:
+            raise ProtocolViolation("fixed roster size is outside [n_min, roster_capacity]")
         if any(client not in readiness or not readiness[client].ready for client in roster):
             raise ProtocolViolation("fixed roster lacks a ready record")
     elif roster:
         raise ProtocolViolation("roster exists before roster fixation")
 
     if _stage_reached(history, Stage.COMMITMENTS_FIXED):
-        if set(commitments) != set(roster):
-            raise ProtocolViolation("commitment identities do not equal fixed roster")
+        if not set(commitments).issubset(roster):
+            raise ProtocolViolation("commitment identity is outside the fixed roster")
+        if len(commitments) < parameters.n_min:
+            raise ProtocolViolation("committed set is smaller than n_min")
     elif commitments:
         raise ProtocolViolation("commitments exist before fixation")
     if _stage_reached(history, Stage.UPLOADS_FIXED):
-        if set(uploads) != set(roster):
-            raise ProtocolViolation("upload identities do not equal fixed roster")
+        if not set(uploads).issubset(commitments):
+            raise ProtocolViolation("upload identity is outside the committed set")
+        if len(uploads) < parameters.n_min:
+            raise ProtocolViolation("contributor set is smaller than n_min")
         commitment_manifest = _stage_digest(history, Stage.COMMITMENTS_FIXED)
         for identity, record in uploads.items():
             if record.commitment_manifest_digest != commitment_manifest:
                 raise ProtocolViolation("upload commitment-manifest digest mismatch")
             if record.commitment_digest != commitments[identity].commitment_digest:
                 raise ProtocolViolation("upload commitment digest mismatch")
+            validate_mask_public_key(record.mask_public_key)
     elif uploads:
         raise ProtocolViolation("uploads exist before fixation")
 
@@ -802,17 +896,38 @@ def machine_from_wire(
     authorization = _nullable_hex(
         item["authorization_digest"], "authorization_digest", size=32
     )
+    decryption_sets_list = []
+    for encoded in _list(item["decryption_sets"], "decryption_sets"):
+        members = [
+            _text(entry, "decryption_set member")
+            for entry in _list(encoded, "decryption_set")
+        ]
+        chosen = canonical_decryption_set(parameters, members)
+        if list(chosen) != members:
+            raise ProtocolViolation("decryption set is not in key-holder order")
+        decryption_sets_list.append(chosen)
+    decryption_sets = tuple(decryption_sets_list)
+    if len(set(decryption_sets)) != len(decryption_sets):
+        raise ProtocolViolation("a decryption set was fixed twice in this round")
     if _stage_reached(history, Stage.UPLOADS_FIXED) != (aggregate is not None):
         raise ProtocolViolation("aggregate presence does not match stage history")
+    fixed_sets = sum(1 for snapshot in history if snapshot.stage in DECRYPTION_SET_STAGES)
+    if len(decryption_sets) != fixed_sets:
+        raise ProtocolViolation("decryption sets do not match stage history")
+    decryption_set = decryption_sets[-1] if decryption_sets else None
     if _stage_reached(history, Stage.DECRYPTION_AUTHORIZED):
         if authorization is None or len(partials) < parameters.threshold:
             raise ProtocolViolation("authorized decryption state is incomplete")
         if not set(partials).issubset(parameters.key_holders):
             raise ProtocolViolation("partial decryption identity is not a key holder")
-        expected_authorization = domain_hash(
-            "SAMP-AUTHORIZED-CIPHERTEXT-V1",
-            _stage_digest(history, Stage.UPLOADS_FIXED),
+        if set(partials) != set(decryption_set):
+            raise ProtocolViolation(
+                "partial decryptions do not come from exactly the fixed decryption set"
+            )
+        expected_authorization = _authorization_digest(
+            _last_decryption_set_digest(history),
             aggregate,
+            decryption_set,
         )
         if authorization != expected_authorization:
             raise ProtocolViolation("authorized ciphertext digest is invalid")
@@ -871,21 +986,24 @@ def machine_from_wire(
         ).issubset(partials):
             raise ProtocolViolation("candidate decryption-share set is invalid")
         delta = (1 << (parameters.signed_bits - 1)) - 1
-        bound = len(roster) * delta
+        bound = len(uploads) * delta
         if len(candidate.candidate) != parameters.update_dimension or any(
             value < -bound or value > bound for value in candidate.candidate
         ):
             raise ProtocolViolation("candidate is outside the public aggregate range")
     if beacon is not None:
-        if beacon.signer_id != parameters.beacon_id:
-            raise ProtocolViolation("beacon signer is not the configured beacon")
         if beacon.candidate_digest != _stage_digest(
             history, Stage.CANDIDATE_FIXED
         ):
             raise ProtocolViolation("beacon candidate digest mismatch")
+        expected_beacon = BeaconRecord.derive(
+            parameters.setup_epoch_id, round_id, beacon.candidate_digest
+        )
+        if beacon != expected_beacon:
+            raise ProtocolViolation("challenge seed is not the random-oracle derivation")
     if _stage_reached(history, Stage.TAGS_FIXED):
-        if set(tags) != set(roster):
-            raise ProtocolViolation("tag identities do not equal fixed roster")
+        if set(tags) != set(uploads):
+            raise ProtocolViolation("tag identities do not equal the contributor set")
         candidate_digest = _stage_digest(history, Stage.CANDIDATE_FIXED)
         beacon_digest = _stage_digest(history, Stage.BEACON_FIXED)
         for record in tags.values():
@@ -900,6 +1018,18 @@ def machine_from_wire(
                 raise ProtocolViolation("tag field elements are invalid")
     elif tags:
         raise ProtocolViolation("tags exist before fixation")
+    if _stage_reached(history, Stage.FALLBACK_OPENINGS_FIXED):
+        if len(fallback_openings) < parameters.threshold or not set(
+            fallback_openings
+        ).issubset(roster):
+            raise ProtocolViolation("fallback opening state is incomplete")
+        if any(
+            record.authorization_digest != authorization
+            for record in fallback_openings.values()
+        ):
+            raise ProtocolViolation("fallback opening authorization mismatch")
+    elif fallback_openings:
+        raise ProtocolViolation("fallback openings exist before fixation")
 
     abort_reason = item["abort_reason"]
     if stage is Stage.ABORTED:
@@ -934,12 +1064,14 @@ def machine_from_wire(
         commitments,
         uploads,
         aggregate,
+        decryption_sets,
         authorization,
         partials,
         offsets,
         candidate,
         beacon,
         tags,
+        fallback_openings,
         abort_reason,
     )
 
@@ -956,12 +1088,15 @@ def machine_from_wire(
     machine.commitments = MappingProxyType(commitments)
     machine.uploads = MappingProxyType(uploads)
     machine.aggregate_ciphertext = aggregate
+    machine.decryption_set = decryption_set
+    machine.decryption_sets = decryption_sets
     machine.authorization_digest = authorization
     machine.partial_decryptions = MappingProxyType(partials)
     machine.offsets = MappingProxyType(offsets)
     machine.candidate = candidate
     machine.beacon = beacon
     machine.tags = MappingProxyType(tags)
+    machine.fallback_openings = MappingProxyType(fallback_openings)
     machine.abort_reason = abort_reason
     machine._stage_certificates = certificates
     if expected_head is not None:

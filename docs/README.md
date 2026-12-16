@@ -16,3 +16,6 @@
 | [Threshold components](../real_threshold/README.md) | Paillier and BFV setup and commands |
 | [Security model](../real_threshold/SECURITY_STATUS.md) | Trust assumptions and component behavior |
 | [Recorded experiments](../real_threshold/EVIDENCE.md) | Test configurations, outcomes, and provenance |
+| [MSM micro-benchmark](../benchmarks/msm_bls12_381/README.md) | BLS12-381 G1 MSM at d = 472,756 (arkworks) |
+| [Projection-check latency](../benchmarks/projection_check/README.md) | Client tag check: paper path for s = 1, 5, 9; current XOF flow for s = 9 |
+| [Server environment](SERVER_ENVIRONMENT.md) | Venvs, OpenFHE and C++ helper build, Rust, datasets, resources for the rerun |

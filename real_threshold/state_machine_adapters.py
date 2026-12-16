@@ -19,6 +19,7 @@ from real_threshold.protocol import (
 )
 from real_threshold.state_machine import (
     BeaconRecord,
+    BlindingShareRecord,
     CandidateRecord,
     CommitmentRecord,
     OffsetRecord,
@@ -63,6 +64,19 @@ class UnavailableConsistencyBackend:
         beacon: BeaconRecord,
         offsets: Sequence[OffsetRecord],
         tags: Sequence[TagRecord],
+    ) -> bool:
+        return False
+
+    def verify_blinding_share(
+        self, record: BlindingShareRecord, commitments: Sequence[CommitmentRecord]
+    ) -> bool:
+        return False
+
+    def verify_fallback(
+        self,
+        candidate: CandidateRecord,
+        commitments: Sequence[CommitmentRecord],
+        openings: Sequence[BlindingShareRecord],
     ) -> bool:
         return False
 
@@ -141,6 +155,23 @@ class Ed25519StateMachineBackend:
     ) -> bool:
         return bool(
             self.consistency_backend.verify_final(candidate, beacon, offsets, tags)
+        )
+
+    def verify_blinding_share(
+        self, record: BlindingShareRecord, commitments: Sequence[CommitmentRecord]
+    ) -> bool:
+        return bool(
+            self.consistency_backend.verify_blinding_share(record, commitments)
+        )
+
+    def verify_fallback(
+        self,
+        candidate: CandidateRecord,
+        commitments: Sequence[CommitmentRecord],
+        openings: Sequence[BlindingShareRecord],
+    ) -> bool:
+        return bool(
+            self.consistency_backend.verify_fallback(candidate, commitments, openings)
         )
 
 

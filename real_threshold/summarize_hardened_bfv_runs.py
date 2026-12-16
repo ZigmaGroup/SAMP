@@ -42,6 +42,15 @@ def git_commit(root: Path) -> str:
     ).strip()
 
 
+def source_label(summary: Path, repository: Path) -> str:
+    """Repository-relative path, else run-directory/file: no host paths."""
+
+    try:
+        return str(summary.relative_to(repository))
+    except ValueError:
+        return f"{summary.parent.name}/{summary.name}"
+
+
 def summarize(paths: list[Path], repository: Path) -> dict[str, Any]:
     records = []
     sources = []
@@ -57,10 +66,18 @@ def summarize(paths: list[Path], repository: Path) -> dict[str, Any]:
         if not value.get("roster_fixed_before_honest_encryption"):
             raise ValueError(f"pre-encryption roster missing: {summary}")
         records.append(value)
-        sources.append({"path": str(summary.resolve()), "sha256": sha256(summary)})
+        sources.append({"path": source_label(summary.resolve(), repository.resolve()),
+                        "sha256": sha256(summary)})
 
     if len(records) < 2:
         raise ValueError("at least two independent runs are required")
+    # Projection count and modulus come from the runs, which read them from the
+    # protocol configuration; all runs must agree.
+    challenge = {(record["postcommit_projections"], record["postcommit_modulus"])
+                 for record in records}
+    if len(challenge) != 1:
+        raise ValueError(f"runs disagree on the post-commit challenge: {challenge}")
+    (projections, modulus), = challenge
     aggregates = {}
     for metric in METRICS:
         samples = [float(record[metric]) for record in records]
@@ -79,8 +96,8 @@ def summarize(paths: list[Path], repository: Path) -> dict[str, Any]:
         "key_holder_processes_per_run": 3,
         "client_count": 4,
         "vector_dimension": 10,
-        "postcommit_projections": 5,
-        "postcommit_modulus": 2**31 - 1,
+        "postcommit_projections": projections,
+        "postcommit_modulus": modulus,
         "client_execution_boundary": "in-process benchmark clients",
         "postcommit_masking": (
             "pairwise X25519 masks in the component experiment"
@@ -95,7 +112,7 @@ def summarize(paths: list[Path], repository: Path) -> dict[str, Any]:
             "fusion",
             "board-bound plaintext candidate",
             "candidate-bound commit/reveal",
-            "five pairwise-masked projection responses",
+            f"{projections} pairwise-masked projection responses",
             "aggregate projection verification",
         ],
         "excluded": [

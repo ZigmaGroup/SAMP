@@ -39,7 +39,8 @@ python -m real_threshold.run_protocol_regression
 
 The first command measures encryption, ciphertext aggregation, and verification.
 The second evaluates SAMP-SA attacks. The third tests signed-manifest release
-and projection verification with ideal additive-ciphertext semantics.
+and projection verification with ideal additive-ciphertext semantics, at P1
+(s = 9); `--legacy-s5` reproduces the recorded five-projection run only.
 
 ## Export
 

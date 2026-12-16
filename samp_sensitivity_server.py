@@ -8,7 +8,7 @@ import time
 from threading import Thread
 from server import aggregatie_weights, recv_msg, recv_acc
 from utils.util import logging
-from encryption import samp_utils
+from encryption import samp_utils, samp_verify
 import pickle
 
 
@@ -89,26 +89,26 @@ def samp_sensitivity_server_process(args, kwargs_IPC, total_sum, batch_num, trai
     agg_start = time.perf_counter()
     
     # Aggregate weights using threshold Paillier
-    weights, agg_res, A, shares_for_clients, U_1, _, _ = aggregatie_weights(
+    weights, agg_res, shares_for_clients, U_1, _, _ = aggregatie_weights(
         rec, recv_list, weights_client, total_sum, batch_num, [], 
         args, enc_tools, rep_num, use_threshold=True
     )
     
     print(f"Server: Aggregation completed. Participating clients: {U_1}")
     
-    # Send to clients: (c, A, {e_{j,i}})
+    # Send to clients: (c, {e_{j,i}}, U_1)
     for client_id in range(n_clients):
         if client_id in dropout_clients:
             # Do not send to clients that are not running
             continue
         if client_id in U_1:
             client_shares = shares_for_clients.get(client_id, {})
-            msg = [agg_res, A, client_shares, U_1]
+            msg = [agg_res, client_shares, U_1]
             queues[client_id].put(msg)
             comm_tracker.track_send('server', client_id, msg)
         else:
             # Not participating
-            queues[client_id].put([[], 0, {}, []])
+            queues[client_id].put([[], {}, []])
     
     e.set()  # Signal clients to proceed with partial decryption
     
@@ -195,7 +195,27 @@ def samp_sensitivity_server_process(args, kwargs_IPC, total_sum, batch_num, trai
             queues[client_id].put([[], {}, []])
     
     e.set()  # Signal clients to proceed with verification
-    
+
+    # Post-candidate tags: collect 9 tags from every client in U_2, return sums.
+    tag_rec = {}
+    recv_tag_list = [0 for _ in range(n_clients)]
+    threads = []
+    for idx in U_2:
+        thread = Thread(target=recv_acc, args=(idx, send_pipes[idx], recv_tag_list, tag_rec))
+        threads.append(thread)
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=60)
+    for c_id, value in tag_rec.items():
+        comm_tracker.track_send(int(c_id), 'server', value)
+    tag_vectors = [value[1] for value in tag_rec.values()]
+    tag_ids = sorted(value[0] for value in tag_rec.values())
+    tag_sums = samp_verify.sum_vectors(tag_vectors) if tag_vectors else None
+    for client_id in U_2:
+        msg = [tag_sums, tag_ids]
+        queues[client_id].put(msg)
+        comm_tracker.track_send('server', client_id, msg)
+
     # Wait for verification to complete (give clients time)
     time.sleep(3)
     

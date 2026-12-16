@@ -73,20 +73,20 @@ def sensitivity_server_process(args, kwargs_IPC, total_sum, batch_num, train_wei
     if args.enc:
         if use_threshold:
             # Threshold encryption aggregation
-            weights, agg_res, A, shares_for_clients, U_1, _, _ = aggregatie_weights(
+            weights, agg_res, shares_for_clients, U_1, _, _ = aggregatie_weights(
                 rec, recv_list, weights_client, total_sum, batch_num, [], 
                 args, enc_tools, rep_num, use_threshold=True
             )
             
-            # Send to clients: (c, A, {e_{j,i}})
+            # Send to clients: (c, {e_{j,i}}, U_1)
             for client_id in range(n_clients):
                 if client_id in U_1:
                     client_shares = shares_for_clients.get(client_id, {})
-                    msg = [agg_res, A, client_shares, U_1]
+                    msg = [agg_res, client_shares, U_1]
                     queues[client_id].put(msg)
                     comm_tracker.track_send('server', client_id, msg)
                 else:
-                    queues[client_id].put([[], 0, {}, []])
+                    queues[client_id].put([[], {}, []])
             
             e.set()  # Signal clients to proceed with partial decryption
             

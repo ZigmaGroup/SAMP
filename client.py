@@ -6,19 +6,22 @@ import numpy as np
 from collections import OrderedDict
 import time
 from utils.util import logging
-import random
 import tenseal as ts
 from threading import Thread
 from encryption.paillier import paillier_enc, paillier_dec
 from encryption.bfv import bfv_enc, bfv_dec
 from encryption.quantize import quantize_signed, unquantize_signed
 from encryption.ckks import ckks_enc,ckks_dec
-from encryption.secret_sharing import SShare, SSrecon
 from encryption.key_agreement import KeyAgreement
-from encryption.authenticated_enc import AEnc_message, AEDec_message
-from encryption.prg import PRG_vector
+from encryption.authenticated_enc import (
+    AEnc_message,
+    AEDec_message,
+    ShareAuthenticationError,
+    share_associated_data,
+)
 from encryption.threshold_enc import TPPartialDec_CKKS, TPCombine_CKKS, TPPartialDec_BFV, TPCombine_BFV
-from encryption import samp_utils
+from encryption import samp_utils, samp_verify
+from real_threshold.protocol import ProtocolViolation
 from utils.checkpoint import load_client_checkpoint, save_client_checkpoint
 
 import pickle
@@ -332,7 +335,6 @@ def client_process(rank, args, model, device ,dataset, test_dataset, kwargs ,kwa
                             args,
                         )
                     else:
-                        modulus = 2147483647
                         enc_begin = time.time()
 
                         if args.algorithm == 'paillier':
@@ -343,57 +345,49 @@ def client_process(rank, args, model, device ,dataset, test_dataset, kwargs ,kwa
                                 weighted_params, cls_paillier, args
                             )
                             cipher = samp_utils.samp_encrypt_packed(packed_batches, cls_paillier)
-
-                            # Tag is computed over packed batches (linear in the ciphertext domain)
-                            beta_i = random.randint(0, modulus - 1)
-                            pi_i, _ = samp_utils.compute_tag_packed(
-                                packed_batches, alpha, epoch, beta_i, modulus
-                            )
+                            # Kept by the client for its post-candidate tags.
+                            own_input = samp_utils.samp_client_input(quan_list, args.quan_bits)
                         elif args.algorithm == 'bfv':
                             params_list = (np.array(params_list) * self_weight).tolist()
-                            cipher = enc_params(params_list, enc_tools, args, epoch=epoch)
-                            quantized_params = quantize_signed(
-                                params_list,
-                                args.quan_bits,
-                                alpha=getattr(args, 'quan_alpha', 5.0),
-                                aggregation_weight=getattr(args, 'quant_weight_scale', 1.0),
-                            ).tolist()
-                            beta_i = random.randint(0, modulus - 1)
-                            r_e = PRG_vector(alpha, epoch, len(quantized_params), modulus)
-                            q_arr = np.asarray(quantized_params, dtype=object) % modulus
-                            pi_i = (int(np.dot(r_e, q_arr) % modulus) + beta_i) % modulus
+                            # Quantize before bfv_enc, which pads its input list in place.
+                            own_input = [
+                                int(value) for value in quantize_signed(
+                                    params_list,
+                                    args.quan_bits,
+                                    alpha=getattr(args, 'quan_alpha', 5.0),
+                                    aggregation_weight=getattr(args, 'quant_weight_scale', 1.0),
+                                )
+                            ]
+                            cipher = enc_params(list(params_list), enc_tools, args, epoch=epoch)
                         elif args.algorithm == 'ckks':
+                            # Approximate CKKS has no exact integer aggregate, so the
+                            # SAMP projection check does not apply.
                             cipher = enc_params(params_list, enc_tools, args, epoch=epoch)
-                            pi_i, beta_i, r_e = compute_masking_value(params_list, alpha, epoch, modulus)
+                            own_input = None
                         else:
                             raise ValueError(f"Unsupported threshold algorithm: {args.algorithm}")
 
-                        # 3. Secret-share β_i into t-out-of-n shares
-                        beta_shares = SShare(beta_i, threshold, n_clients, modulus)
-
-                        # 4. Encrypt and send shares to other clients via server
+                        # 3. t-of-n Shamir shares of 9 fresh offsets beta_{i,h}
                         encrypted_shares = {}
-                        own_beta_share_i = None
-                        for j in range(n_clients):
-                            # Locate the share intended for client j (index j+1)
-                            share_value = None
-                            for sid, sval in beta_shares:
-                                if sid == j + 1:
-                                    share_value = sval
-                                    break
-                            if share_value is None:
-                                raise RuntimeError(f"Client {rank}: missing share for client {j}")
-                            if j == rank:
-                                own_beta_share_i = share_value
-                            else:
-                                share_data = (rank, j, share_value)  # (i, j, β_{i,j})
-                                k_ij = pairwise_keys[j]
-                                e_ij = AEnc_message(k_ij, share_data)
-                                encrypted_shares[j] = e_ij
+                        own_offset_share = None
+                        if own_input is not None:
+                            own_offsets = samp_verify.new_offsets()
+                            offset_shares = samp_verify.share_offsets(own_offsets, threshold, n_clients)
+                            # 4. Encrypt and relay the shares to other clients via server
+                            for j in range(n_clients):
+                                if j == rank:
+                                    own_offset_share = offset_shares[j]
+                                else:
+                                    # AAD binds (round, sender i, recipient j)
+                                    encrypted_shares[j] = AEnc_message(
+                                        pairwise_keys[j],
+                                        offset_shares[j],
+                                        share_associated_data("offset-share", epoch, rank, j),
+                                    )
 
-                        # Send to server: (c_i, π_i, {e_{i,j}})
+                        # Send to server: (c_i, {e_{i,j}}); no tag before the candidate
                         enc_end = time.time()
-                        pipe.send([rank, cipher, pi_i, encrypted_shares, enc_end - enc_begin])
+                        pipe.send([rank, cipher, encrypted_shares, enc_end - enc_begin])
                         logging("id:{},threshold enc time:{}".format(rank, enc_end-enc_begin), args)
 
                 else:
@@ -445,18 +439,10 @@ def client_process(rank, args, model, device ,dataset, test_dataset, kwargs ,kwa
                 )
             else:
                 # Threshold encryption protocol: Distributed Decryption Phase
-                # Server sends: (c, A, {e_{j,i}})
-                if len(global_list) >= 3:
-                    aggregated_cipher = global_list[0]  # c
-                    A = global_list[1]  # A = Σπ_i
-                    encrypted_shares_from_others = global_list[2]  # {e_{j,i}}
-                    U_1 = global_list[3] if len(global_list) > 3 else list(range(n_clients))  # Participating clients
-                else:
-                    # Fallback for compatibility
-                    aggregated_cipher = global_list[1] if len(global_list) > 1 else []
-                    A = 0
-                    encrypted_shares_from_others = {}
-                    U_1 = list(range(n_clients))
+                # Server sends: (c, {e_{j,i}}, U_1)
+                aggregated_cipher = global_list[0]  # c
+                encrypted_shares_from_others = global_list[1]  # {e_{j,i}}
+                U_1 = global_list[2]  # Contributors M_e
 
                 # 1. Compute partial decryption (placeholder; real combine is simulated server-side for speed)
                 dec_begin = time.time()
@@ -464,28 +450,42 @@ def client_process(rank, args, model, device ,dataset, test_dataset, kwargs ,kwa
                     aggregated_cipher, sk_i, args, threshold_setup, enc_tools
                 )
 
-                # 2. Decrypt shares from other clients
+                # 2. Decrypt shares from other clients. A share that is missing
+                # or fails the AE check for (round, j, i) rejects the round.
                 beta_shares_received = {}
-                for j in U_1:
-                    if j != rank and j in encrypted_shares_from_others:
+                share_failures = []
+                if own_offset_share is not None:
+                    for j in U_1:
+                        if j == rank:
+                            continue
+                        if j not in encrypted_shares_from_others:
+                            share_failures.append(j)
+                            continue
                         try:
-                            k_ji = pairwise_keys[j]
-                            share_data = AEDec_message(k_ji, encrypted_shares_from_others[j])
-                            j_id, i_id, beta_ji = share_data
-                            beta_shares_received[j] = beta_ji
-                        except Exception:
-                            pass  # Skip if decryption fails
+                            beta_shares_received[j] = AEDec_message(
+                                pairwise_keys[j],
+                                encrypted_shares_from_others[j],
+                                share_associated_data("offset-share", epoch, j, rank),
+                            )
+                        except ShareAuthenticationError:
+                            share_failures.append(j)  # Skip if decryption fails
 
-                # 3. Compute local masked-sum share: β̄_i = Σ_{j∈U_1} β_{j,i}
-                beta_bar_i = (own_beta_share_i + sum(beta_shares_received.values())) % 2147483647
+                # 3. Summed offset share: beta_bar_i = sum_{j in U_1} beta_{j,i} (9 values)
+                beta_bar_i = None
+                if own_offset_share is not None:
+                    beta_bar_i = samp_verify.sum_vectors(
+                        [own_offset_share, *beta_shares_received.values()]
+                    )
 
                 # 4. Encrypt and send to other clients
                 r_ij_dict = {}
                 for j in U_1:
                     if j != rank:
-                        k_ij = pairwise_keys[j]
-                        r_ij = AEnc_message(k_ij, beta_bar_i)
-                        r_ij_dict[j] = r_ij
+                        r_ij_dict[j] = AEnc_message(
+                            pairwise_keys[j],
+                            beta_bar_i,
+                            share_associated_data("summed-offset-share", epoch, rank, j),
+                        )
 
                 # Send partial decryption and encrypted shares to server
                 acc_pipe.send([rank, partial_decrypt_share, r_ij_dict])
@@ -497,71 +497,91 @@ def client_process(rank, args, model, device ,dataset, test_dataset, kwargs ,kwa
                 verification_data = queue.get()
                 logging("id:{}, verification result received".format(rank), args)
 
-                if len(verification_data) >= 2:
+                if len(verification_data) >= 3 and rank in verification_data[2]:
                     global_weights = verification_data[0]  # Combined decryption result
                     r_ji_dict = verification_data[1]  # {r_{j,i}} from other clients
-                    U_2 = verification_data[2] if len(verification_data) > 2 else U_1
+                    U_2 = verification_data[2]
 
                     # Output Verification Phase
                     # 1. Decrypt shares from other clients
+                    # (summed shares of absent holders may be missing: any t suffice)
                     beta_bars = {}
                     for j in U_2:
                         if j != rank and j in r_ji_dict:
                             try:
-                                k_ji = pairwise_keys[j]
-                                beta_bar_j = AEDec_message(k_ji, r_ji_dict[j])
-                                beta_bars[j] = beta_bar_j
-                            except Exception:
-                                pass
+                                beta_bars[j] = AEDec_message(
+                                    pairwise_keys[j],
+                                    r_ji_dict[j],
+                                    share_associated_data("summed-offset-share", epoch, j, rank),
+                                )
+                            except ShareAuthenticationError:
+                                share_failures.append(j)
 
-                    # 2. Reconstruct β
-                    if len(beta_bars) >= threshold - 1:
-                        shares_for_recon = [(j + 1, beta_bars[j]) for j in beta_bars.keys()]
-                        shares_for_recon.append((rank + 1, beta_bar_i))
-                        beta = SSrecon(shares_for_recon[:threshold], threshold, 2147483647)
+                    verified = None
+                    if args.algorithm in ('paillier', 'bfv'):
+                        # 2. Fix the candidate x* (unpacked signed aggregate)
+                        candidate = None
+                        try:
+                            if args.algorithm == 'paillier':
+                                candidate = samp_utils.samp_unpack_signed(
+                                    global_weights, slot_bits, batch_size, total_sum,
+                                    args.quan_bits, len(U_1),
+                                )
+                            else:
+                                candidate = [int(value) for value in list(global_weights)[:total_sum]]
+                        except ValueError as error:
+                            logging("id:{}, candidate decoding rejected: {}".format(rank, error), args)
 
-                        if args.algorithm == 'paillier':
-                            # For SAMP the server returned packed sums; verify over packed batches
-                            packed_sums = global_weights
-                            r_e_verify = PRG_vector(alpha, epoch, len(packed_sums), 2147483647)
-                            p_arr = np.array(packed_sums, dtype=object) % 2147483647
-                            expected_A = (int(np.dot(r_e_verify, p_arr) % 2147483647) + beta) % 2147483647
-                        elif args.algorithm == 'bfv':
-                            r_e_verify = PRG_vector(alpha, epoch, len(global_weights), 2147483647)
-                            w_mod = np.asarray(global_weights, dtype=object) % 2147483647
-                            expected_A = (int(np.dot(r_e_verify, w_mod) % 2147483647) + beta) % 2147483647
+                        # 3. Post-candidate tags over the client's own input
+                        challenge = (
+                            samp_verify.challenge_seed(alpha, epoch, candidate)
+                            if candidate is not None else bytes(32)
+                        )
+                        acc_pipe.send([rank, samp_verify.client_tags(own_input, challenge, own_offsets)])
+                        tag_sums, tag_ids = queue.get()
+
+                        # 4. Reconstruct the offsets and run the state machine's check
+                        verified = False
+                        if share_failures:
+                            logging("id:{}, VERIFICATION FAILED: share from {} missing or failed the AE check".format(
+                                rank, sorted(set(share_failures))), args)
+                        elif candidate is not None and tag_sums is not None and tag_ids == sorted(U_1):
+                            summed = {j: beta_bars[j] for j in beta_bars}
+                            summed[rank] = beta_bar_i
+                            try:
+                                samp_verify.verify_candidate(
+                                    candidate,
+                                    contributor_count=len(U_1),
+                                    signed_bits=args.quan_bits,
+                                    seed=challenge,
+                                    offsets=samp_verify.aggregate_offsets(summed, threshold),
+                                    tag_sums=tag_sums,
+                                )
+                                verified = True
+                            except ProtocolViolation as error:
+                                logging("id:{}, VERIFICATION FAILED: {}".format(rank, error), args)
                         else:
-                            # CKKS fallback (original per-parameter verification)
-                            r_e_verify = PRG_vector(alpha, epoch, len(global_weights), 2147483647)
-                            w_mod = np.array([int(p * 1000) % 2147483647 for p in global_weights])
-                            expected_A = (int(np.dot(r_e_verify, w_mod) % 2147483647) + beta) % 2147483647
-
-                        if A % 2147483647 != expected_A:
-                            logging("id:{}, VERIFICATION FAILED! A={}, expected={}".format(rank, A, expected_A), args)
-                        else:
+                            logging("id:{}, VERIFICATION FAILED: missing candidate or tags".format(rank), args)
+                        if verified:
                             logging("id:{}, verification passed".format(rank), args)
 
-                    # Convert server result to model weights
-                    if args.algorithm == 'paillier':
-                        # Unpack BatchCrypt packed sums into float model weights
-                        quan_alpha = getattr(args, 'quan_alpha', 5.0)
-                        global_weights = samp_utils.samp_unpack_global(
-                            global_weights, slot_bits, batch_size, total_sum, args.quan_bits, args.n_clients,
-                            alpha=quan_alpha,
-                            aggregation_weight=getattr(args, 'quant_weight_scale', 1.0),
-                        ).tolist()
-                    elif args.algorithm == 'bfv':
-                        global_weights = unquantize_signed(
-                            global_weights,
+                    # Convert server result to model weights; a rejected
+                    # candidate leaves the model unchanged.
+                    if verified is False:
+                        global_weights = params_tolist(model)[0]
+                    elif args.algorithm in ('paillier', 'bfv'):
+                        global_weights = samp_utils.samp_dequantize(
+                            candidate,
                             args.quan_bits,
                             alpha=getattr(args, 'quan_alpha', 5.0),
                             aggregation_weight=getattr(args, 'quant_weight_scale', 1.0),
-                        ).tolist()[:total_sum]
+                        ).tolist()
                     else:
                         # CKKS fallback
                         global_weights = (np.array(global_weights) / 1000.0).tolist()[:total_sum]
                 else:
-                    global_weights = global_weights[:total_sum] if isinstance(global_weights, list) else []
+                    # Not in the decryption set this round: keep the current model.
+                    global_weights = params_tolist(model)[0]
 
                 dec_end = time.time()
                 logging("id:{},threshold dec time:{}".format(rank, dec_end - dec_begin), args)
@@ -694,36 +714,6 @@ def enc_params(params_list ,enc_tools ,args ,epoch = 0):
         raise ValueError("please select valid algorithm")
 
 # Threshold encryption helper functions
-
-def compute_masking_value(params_list, alpha, epoch, modulus=2147483647):
-    """
-    Compute masking value: π_i = ⟨r_e, w_i⟩ + β_i
-    
-    Args:
-        params_list: Model parameters w_i
-        alpha: Public random seed
-        epoch: Training round
-        modulus: Modulus for computation
-    
-    Returns:
-        (pi_i, beta_i, r_e): Masking value, random mask, and PRG vector
-    """
-    dimension = len(params_list)
-    r_e = PRG_vector(alpha, epoch, dimension, modulus)
-    
-    # Sample random masking value
-    beta_i = random.randint(0, modulus - 1)
-    
-    # Compute inner product: ⟨r_e, w_i⟩
-    # Convert params to integers in modulus
-    w_i_mod = np.array([int(p * 1000) % modulus for p in params_list])  # Scale and mod
-    inner_product = int(np.dot(r_e, w_i_mod) % modulus)
-    
-    # Compute π_i = ⟨r_e, w_i⟩ + β_i
-    pi_i = (inner_product + beta_i) % modulus
-    
-    return pi_i, beta_i, r_e
-
 
 def partial_decrypt_threshold(cipher_list, sk_i, args, threshold_setup, enc_tools=None):
     """

@@ -8,7 +8,8 @@ import torch
 from client import params_tolist, params_tomodel
 from encryption.bfv import bfv_dec, bfv_enc
 from encryption.paillier import PaillierCipher, paillier_dec, paillier_enc
-from encryption.samp_utils import compute_tag_packed
+from encryption import samp_verify
+from real_threshold.protocol import ProtocolViolation
 
 
 def make_args(algorithm, clients=4):
@@ -115,23 +116,28 @@ class RealCryptoAggregationTest(unittest.TestCase):
         for value in list(enc_timing.values()) + list(dec_timing.values()):
             self.assertGreaterEqual(value, 0.0)
 
-    def test_packed_tag_rejects_tampering(self):
-        packed = [np.array([101, 202], dtype=object), np.array([303, 404], dtype=object)]
-        alpha = b'test-public-seed'
-        epoch = 7
-        betas = [17, 29]
+    def test_projection_check_rejects_tampering(self):
+        inputs = [[101, -202, 7], [303, 404, -9]]
+        offsets = [samp_verify.new_offsets() for _ in inputs]
+        candidate = [sum(column) for column in zip(*inputs)]
+        seed = samp_verify.challenge_seed(b'test-setup', 7, candidate)
         tags = [
-            compute_tag_packed(value, alpha, epoch, beta)[0]
-            for value, beta in zip(packed, betas)
+            samp_verify.client_tags(own, seed, beta)
+            for own, beta in zip(inputs, offsets)
         ]
-        modulus = 2147483647
-        aggregate = np.sum(np.asarray(packed, dtype=object), axis=0)
-        beta = sum(betas) % modulus
-        expected = compute_tag_packed(aggregate, alpha, epoch, beta)[0]
-        self.assertEqual(sum(tags) % modulus, expected)
-        aggregate[0] += 1
-        tampered = compute_tag_packed(aggregate, alpha, epoch, beta)[0]
-        self.assertNotEqual(sum(tags) % modulus, tampered)
+        check = dict(
+            contributor_count=2, signed_bits=16,
+            offsets=samp_verify.sum_vectors(offsets),
+            tag_sums=samp_verify.sum_vectors(tags),
+        )
+        samp_verify.verify_candidate(candidate, seed=seed, **check)
+        tampered = list(candidate)
+        tampered[0] += 1
+        tampered_seed = samp_verify.challenge_seed(b'test-setup', 7, tampered)
+        with self.assertRaises(ProtocolViolation):
+            samp_verify.verify_candidate(tampered, seed=tampered_seed, **check)
+        with self.assertRaises(ProtocolViolation):
+            samp_verify.verify_candidate(tampered, seed=seed, **check)
 
     def test_batchnorm_integer_buffer_is_preserved(self):
         model = torch.nn.BatchNorm1d(3)

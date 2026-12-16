@@ -251,7 +251,7 @@ class PaillierCipher(object):
 
 def paillier_enc(plain_list, cls_paillier, args, return_timing=False):
     """
-    Optimized Paillier encryption with parallel processing and better batching
+    BatchCrypt Paillier encryption: quantize, pack, then encrypt sequentially
     """
     from encryption.quantize import batch_padding, packed_slot_bits, quantize
     
@@ -290,20 +290,10 @@ def paillier_enc(plain_list, cls_paillier, args, return_timing=False):
 
     encode_time = time.perf_counter() - encode_start
     encrypt_start = time.perf_counter()
-    # Optimized parallel encryption
-    n_jobs = min(cpu_count(), len(quan_list), 4)  # Limit to 4 processes to avoid memory overload
-    
-    if n_jobs > 1 and len(quan_list) > 4:
-        # Parallel encryption for large batches
-        pool = Pool(n_jobs)
-        n = cls_paillier.public_key.get_n()
-        pool_inputs = [(int(val), n) for val in quan_list]
-        cipher_list = pool.starmap(_static_encrypt, pool_inputs)
-        pool.close()
-        pool.join()
-    else:
-        # Sequential encryption for small batches (avoids process overhead)
-        cipher_list = [cls_paillier.encrypt(int(longint)) for longint in quan_list]
+    # Sequential encryption with the same per-ciphertext call as SAMP-Paillier
+    # (encryption.samp_utils.samp_encrypt_packed): one process, no worker pool,
+    # so both Paillier baselines are timed under the same execution model.
+    cipher_list = [cls_paillier.encrypt(int(longint)) for longint in quan_list]
 
     timing = {
         'encode_seconds': encode_time,
@@ -314,7 +304,7 @@ def paillier_enc(plain_list, cls_paillier, args, return_timing=False):
 
 def paillier_dec(cipher_list, cls_paillier, plain_shape, args, return_timing=False):
     """
-    Optimized Paillier decryption with parallel processing
+    BatchCrypt Paillier decryption: sequential, precomputed private key
     """
     from encryption.quantize import packed_slot_bits, unbatching_padding, unquantize
     
@@ -335,34 +325,10 @@ def paillier_dec(cipher_list, cls_paillier, plain_shape, args, return_timing=Fal
         batch_size = args.enc_batch_size
     
     decrypt_start = time.perf_counter()
-    # Optimized parallel decryption
-    # Filter out zero ciphers for efficiency
-    non_zero_indices = [i for i, cipher in enumerate(cipher_list) if cipher != 0]
-    non_zero_ciphers = [cipher_list[i] for i in non_zero_indices]
-    
-    if len(non_zero_ciphers) > 1:
-        # Use parallel decryption for multiple ciphers
-        n_jobs = min(cpu_count(), len(non_zero_ciphers), 4)
-        
-        if n_jobs > 1 and len(non_zero_ciphers) > 4:
-            pool = Pool(n_jobs)
-            n = cls_paillier.public_key.get_n()
-            p, q = cls_paillier.privacy_key.get_p_q()
-            pool_inputs = [(cipher, n, p, q) for cipher in non_zero_ciphers]
-            decrypted_results = pool.starmap(_static_decrypt, pool_inputs)
-            pool.close()
-            pool.join()
-            
-            # Reconstruct full list efficiently
-            decrypted_m = [0] * len(cipher_list)
-            for idx, result in zip(non_zero_indices, decrypted_results):
-                decrypted_m[idx] = result
-        else:
-            # Sequential decryption for small batches
-            decrypted_m = [0 if c == 0 else cls_paillier.decrypt(c) for c in cipher_list]
-    else:
-        # Sequential decryption
-        decrypted_m = [0 if c == 0 else cls_paillier.decrypt(c) for c in cipher_list]
+    # Sequential decryption with the cipher's precomputed private key, the same
+    # call as SAMP-Paillier (encryption.samp_utils.samp_decrypt_packed): one
+    # process, no worker pool, no per-ciphertext key reconstruction.
+    decrypted_m = [0 if c == 0 else cls_paillier.decrypt(c) for c in cipher_list]
     
     decrypt_time = time.perf_counter() - decrypt_start
     decode_start = time.perf_counter()

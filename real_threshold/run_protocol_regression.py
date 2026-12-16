@@ -3,6 +3,10 @@
 The harness exercises signed-manifest release gates and masked projection
 verification. Trial seeds control client vectors and challenge inputs; each
 run creates fresh signing and masking keys.
+
+The projection count is P1's s = 9 (the state machine's profile). The old
+five-projection run is kept as ``--legacy-s5``, only to reproduce the
+recorded ``evidence/protocol_regression_12seeds.json``.
 """
 
 from __future__ import annotations
@@ -11,6 +15,7 @@ import argparse
 import json
 import random
 import subprocess
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Sequence
@@ -26,11 +31,17 @@ from real_threshold.protocol import (
     domain_hash,
     make_submission,
 )
-from real_threshold.verification import PairwiseMasker, verify_aggregate_projection
+from real_threshold.state_machine import P1_PROJECTIONS, P1_VERIFICATION_MODULUS
+from real_threshold.verification import (
+    RoundResponseLog,
+    PairwiseMasker,
+    verify_aggregate_projection,
+)
 
 
-MODULUS = 2**31 - 1
-PROJECTIONS = 5
+MODULUS = P1_VERIFICATION_MODULUS
+PROJECTIONS = P1_PROJECTIONS  # s = 9
+LEGACY_PROJECTIONS = 5  # --legacy-s5: the recorded pre-state-machine run
 CLIENTS = 8
 DIMENSION = 16
 FAULTY_WITNESSES = 2
@@ -140,13 +151,24 @@ def release_fixture(vectors: Sequence[Sequence[int]], round_id: int):
 
 
 def verification_fixture(
-    vectors: Sequence[Sequence[int]], candidate: Sequence[int], round_id: int
+    vectors: Sequence[Sequence[int]],
+    candidate: Sequence[int],
+    round_id: int,
+    log_dir: Path,
 ):
     identities = [Identity(f"p{index}") for index in range(len(vectors))]
     public_keys = {identity.name: identity.public_key_bytes for identity in identities}
     witnesses = [Witness(identity) for identity in identities]
     board = QuorumBoard(public_keys, FAULTY_WITNESSES)
-    maskers = [PairwiseMasker(identity) for identity in identities]
+    maskers = [
+        PairwiseMasker(
+            identity,
+            response_log=RoundResponseLog(
+                log_dir / f"round-{round_id}" / f"{identity.name}-responses.json"
+            ),
+        )
+        for identity in identities
+    ]
     registrations = {
         masker.identity.name: masker.registration(round_id) for masker in maskers
     }
@@ -176,7 +198,7 @@ def verification_fixture(
     )
 
 
-def projection_accepts(state, vectors, candidate, beacon) -> bool:
+def projection_accepts(state, vectors, candidate, beacon, projections: int) -> bool:
     public_keys, board, manifest_qc, candidate_qc, maskers, registrations = state
     responses = [
         masker.response(
@@ -185,7 +207,7 @@ def projection_accepts(state, vectors, candidate, beacon) -> bool:
             candidate_qc,
             vector,
             beacon,
-            PROJECTIONS,
+            projections,
             MODULUS,
             public_keys,
             registrations,
@@ -201,7 +223,7 @@ def projection_accepts(state, vectors, candidate, beacon) -> bool:
             responses,
             candidate,
             beacon,
-            PROJECTIONS,
+            projections,
             MODULUS,
         )
     except ProtocolViolation:
@@ -209,7 +231,9 @@ def projection_accepts(state, vectors, candidate, beacon) -> bool:
     return True
 
 
-def run_trial(seed: int) -> dict[str, object]:
+def run_trial(
+    seed: int, log_dir: Path, projections: int = PROJECTIONS
+) -> dict[str, object]:
     generator = random.Random(seed)
     vectors = [
         [generator.randint(-50, 50) for _ in range(DIMENSION)]
@@ -238,31 +262,31 @@ def run_trial(seed: int) -> dict[str, object]:
     seed_bytes = seed.to_bytes(8, "big", signed=False)
     legacy_beacon = domain_hash("SAMP-REGRESSION-LEGACY-PUBLIC", seed_bytes)
     legacy_challenges = challenge_vectors(
-        legacy_beacon, PROJECTIONS, DIMENSION, MODULUS
+        legacy_beacon, projections, DIMENSION, MODULUS
     )
     delta = nullspace_vector(legacy_challenges, MODULUS)
     forged = add_vectors(aggregate, delta)
-    legacy_state = verification_fixture(vectors, forged, seed + 100000)
+    legacy_state = verification_fixture(vectors, forged, seed + 100000, log_dir)
     legacy_accepts = projection_accepts(
-        legacy_state, vectors, forged, legacy_beacon
+        legacy_state, vectors, forged, legacy_beacon, projections
     )
 
-    hardened_state = verification_fixture(vectors, forged, seed + 200000)
+    hardened_state = verification_fixture(vectors, forged, seed + 200000, log_dir)
     candidate_digest = hardened_state[3].entry.digest
     postcommit_beacon = domain_hash(
         "SAMP-REGRESSION-POSTCOMMIT", seed_bytes, candidate_digest
     )
     hardened_rejects = not projection_accepts(
-        hardened_state, vectors, forged, postcommit_beacon
+        hardened_state, vectors, forged, postcommit_beacon, projections
     )
 
-    honest_state = verification_fixture(vectors, aggregate, seed + 300000)
+    honest_state = verification_fixture(vectors, aggregate, seed + 300000, log_dir)
     honest_digest = honest_state[3].entry.digest
     honest_beacon = domain_hash(
         "SAMP-REGRESSION-POSTCOMMIT", seed_bytes, honest_digest
     )
     honest_accepts = projection_accepts(
-        honest_state, vectors, aggregate, honest_beacon
+        honest_state, vectors, aggregate, honest_beacon, projections
     )
 
     result = {
@@ -294,14 +318,30 @@ def main() -> int:
     parser.add_argument(
         "--output",
         type=Path,
-        default=Path("real_threshold/evidence/protocol_regression_12seeds.json"),
+        default=None,
+        help="default: evidence/protocol_regression_12seeds_s9.json "
+        "(with --legacy-s5: evidence/protocol_regression_12seeds.json)",
     )
     parser.add_argument("--seeds", type=int, nargs="*", default=list(DEFAULT_SEEDS))
+    parser.add_argument(
+        "--legacy-s5",
+        action="store_true",
+        help="five projections, only to reproduce the recorded pre-state-machine run",
+    )
     args = parser.parse_args()
     if len(args.seeds) != 12 or len(set(args.seeds)) != 12:
         parser.error("the paper regression requires exactly 12 distinct seeds")
+    projections = LEGACY_PROJECTIONS if args.legacy_s5 else PROJECTIONS
+    if args.output is None:
+        args.output = Path(
+            "real_threshold/evidence/protocol_regression_12seeds.json"
+            if args.legacy_s5
+            else "real_threshold/evidence/protocol_regression_12seeds_s9.json"
+        )
 
-    trials = [run_trial(seed) for seed in args.seeds]
+    # Client challenge-response logs are per-run scratch state.
+    with tempfile.TemporaryDirectory(prefix="samp-regression-") as scratch:
+        trials = [run_trial(seed, Path(scratch), projections) for seed in args.seeds]
     metric_names = [
         key
         for key in trials[0]
@@ -318,7 +358,8 @@ def main() -> int:
         "schema_version": 1,
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
         "source_commit": git_commit(),
-        "command": "python -m real_threshold.run_protocol_regression",
+        "command": "python -m real_threshold.run_protocol_regression"
+        + (" --legacy-s5" if args.legacy_s5 else ""),
         "boundary": (
             "functional protocol regression with ideal additive-ciphertext semantics"
         ),
@@ -326,7 +367,8 @@ def main() -> int:
             "clients": CLIENTS,
             "dimension": DIMENSION,
             "verification_modulus": MODULUS,
-            "projections": PROJECTIONS,
+            "projections": projections,
+            "profile": "legacy_s5" if args.legacy_s5 else "P1",
             "seeds": args.seeds,
         },
         "counts": counts,

@@ -35,6 +35,7 @@ from openfhe import (
 )
 
 from real_threshold.bfv_frames import OpenFHEBFVBatchAdapter
+from real_threshold.bfv_resharing import provision_holders, write_holder_keys
 from real_threshold.network_protocol_smoke import generate_tls_material, wait_ready
 from real_threshold.protocol import (
     BoardEntry,
@@ -58,6 +59,12 @@ BATCH_SIZE = 8192
 KEY_HOLDERS = 3
 WITNESSES = 4
 MAX_FAULTY_WITNESSES = 1
+# Key holders reshare their n-of-n key generation t-of-n (t = 2 of 3); the
+# bridge fixes S = all key holders in every candidate entry.
+# n_min = t - 1 + h_min.
+THRESHOLD = 2
+MIN_HONEST = 2
+MIN_ACTIVE_CLIENTS = THRESHOLD - 1 + MIN_HONEST
 
 
 async def _post_json(
@@ -86,6 +93,7 @@ def _make_context():
     parameters.SetMultiplicativeDepth(0)
     parameters.SetSecurityLevel(HEStd_128_classic)
     parameters.SetMultipartyMode(NOISE_FLOODING_MULTIPARTY)
+    parameters.SetThresholdNumOfParties(KEY_HOLDERS)
     context = GenCryptoContext(parameters)
     context.Enable(PKE)
     context.Enable(LEVELEDSHE)
@@ -138,20 +146,19 @@ class BFVRuntimeSupervisor:
             connector=aiohttp.TCPConnector(ssl=tls),
         ) as session:
             await wait_ready(session, urls)
-            joined_public = None
-            for index, url in enumerate(urls):
-                request = {"context": context_bytes.hex()}
-                if index:
-                    request["previous_public_key"] = joined_public.hex()
-                status, body = await _post_json(session, url + "/keygen", request)
-                if status != 200:
-                    raise RuntimeError(f"BFV key holder {index} keygen failed: {body}")
-                joined_public = bytes.fromhex(body["public_key"])
+
+            async def post(url, path, payload):
+                return await _post_json(session, url + path, payload)
+
+            joined_public, _ = await provision_holders(post, urls, context_bytes)
             return joined_public
 
     def start(self) -> dict[str, Any]:
-        if self.num_clients < 1:
-            raise ValueError("real BFV runtime needs at least one FL client")
+        if self.num_clients < MIN_ACTIVE_CLIENTS:
+            raise ValueError(
+                "real BFV runtime needs at least n_min = t - 1 + h_min = "
+                f"{MIN_ACTIVE_CLIENTS} FL clients"
+            )
         maximum_sum = self.num_clients * ((1 << (self.quan_bits - 1)) - 1)
         if maximum_sum >= PLAINTEXT_MODULUS // 2:
             raise ValueError(
@@ -188,6 +195,9 @@ class BFVRuntimeSupervisor:
 
         witness_names = [f"w{index}" for index in range(WITNESSES)]
         holder_names = [f"bfv{index}" for index in range(KEY_HOLDERS)]
+        holder_registry_file, holder_key_files = write_holder_keys(
+            self.output_dir / "holder-keys", holder_names
+        )
         tls_files = generate_tls_material(
             self.output_dir, witness_names + holder_names
         )
@@ -244,6 +254,14 @@ class BFVRuntimeSupervisor:
                 str(witness_registry_file),
                 "--max-faulty-witnesses",
                 str(MAX_FAULTY_WITNESSES),
+                "--threshold",
+                str(THRESHOLD),
+                "--min-honest",
+                str(MIN_HONEST),
+                "--holder-registry-file",
+                str(holder_registry_file),
+                "--holder-key-file",
+                str(holder_key_files[name]),
                 "--tls-cert-file",
                 str(tls_files[f"{name}_cert"]),
                 "--tls-key-file",
@@ -272,6 +290,9 @@ class BFVRuntimeSupervisor:
                 "witness_registry_file": str(witness_registry_file),
                 "witness_urls": witness_urls,
                 "key_holder_urls": holder_urls,
+                "key_holder_names": holder_names,
+                "decryption_set": holder_names,
+                "threshold": THRESHOLD,
                 "tls": self._client_tls_config(tls_files),
                 "batch_size": BATCH_SIZE,
                 "plaintext_modulus": PLAINTEXT_MODULUS,
@@ -400,6 +421,8 @@ class BFVLegacyRoundCoordinator:
             {"client": item.client_id, "submission_digest": item.digest.hex()}
             for item in ordered
         ]
+        holder_urls = dict(zip(self.config["key_holder_names"], self.config["key_holder_urls"]))
+        decryption_set = list(self.config["decryption_set"])
         tls = self._tls()
         async with aiohttp.ClientSession(
             timeout=aiohttp.ClientTimeout(total=600),
@@ -415,6 +438,7 @@ class BFVLegacyRoundCoordinator:
                     "aggregate_ciphertext_digest": domain_hash(
                         "SAMP-AGGREGATE-CIPHERTEXT", candidate
                     ).hex(),
+                    "decryption_set": decryption_set,
                 },
             )
             candidate_qc = await self._certify(session, candidate_entry)
@@ -423,12 +447,13 @@ class BFVLegacyRoundCoordinator:
                 "candidate_qc": qc_to_wire(candidate_qc),
                 "submissions": submission_wires,
                 "candidate": candidate.hex(),
+                "decryption_set": decryption_set,
             }
             started = time.perf_counter()
             responses = await asyncio.gather(
                 *(
-                    _post_json(session, url + "/partial-decrypt", request)
-                    for url in self.config["key_holder_urls"]
+                    _post_json(session, holder_urls[name] + "/partial-decrypt", request)
+                    for name in decryption_set
                 )
             )
             service_seconds = time.perf_counter() - started

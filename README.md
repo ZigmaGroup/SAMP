@@ -64,7 +64,9 @@ secret-key decryption and a response-count check.
 `real_threshold/` provides a separate TNO Paillier DKG/decryption component
 and a three-process OpenFHE BFV service connected to the FL loop through
 `--real_threshold_services True`. Each BFV key holder checks the signed,
-quorum-certified full-cohort manifest and recomputes its ciphertext sum before
+quorum-certified manifest, which may be any subset of the configured cohort
+with at least `n_min = t - 1 + h_min` clients, recomputes its ciphertext sum,
+and refuses a second candidate in the same round before
 releasing a partial decryption. The service runs on a trusted host; the Python
 BFV path requires all three key holders.
 
@@ -79,7 +81,12 @@ specifies committed Shamir offsets and the joint proof relations described in
 ## Measurements and tests
 
 `paper_scalability.py` measures encryption, ciphertext aggregation, and
-verification in separate timers. `scripts/simulate_perf_table.py` combines
+verification in separate timers. The FL scripts verify the unpacked aggregate
+with the state machine's check (`encryption/samp_verify.py`): the challenge
+seed is derived after the candidate is fixed, each client answers s = 9 tags
+over its own input, and the verifier applies the range check and the XOF
+projection equations. Threshold CKKS runs without this check, because its
+aggregate is approximate. `scripts/simulate_perf_table.py` combines
 existing results, component microbenchmarks, and parameter-based estimates;
 its output includes the derivation notes. Recorded run parameters and hashes
 are in [real_threshold/EVIDENCE.md](real_threshold/EVIDENCE.md) and
@@ -90,6 +97,15 @@ Run the protocol and serialization tests:
 ```bash
 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -q   real_threshold/test_protocol.py real_threshold/test_verification.py   real_threshold/test_upload_relation.py real_threshold/test_state_machine.py   real_threshold/test_state_machine_io.py real_threshold/test_state_machine_runtime.py
 ```
+
+Run the FL simulation tests (in the FL environment above):
+
+```bash
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -q test_*.py
+```
+
+`test_packed_tag_forgery.py` replays forgeries that passed the former packed
+tag check and asserts that the current check rejects them.
 
 Training checkpoint instructions are in
 [docs/CHECKPOINT_RESUME.md](docs/CHECKPOINT_RESUME.md).

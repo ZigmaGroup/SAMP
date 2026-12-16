@@ -4,24 +4,30 @@ Uses the client-side cryptography from paper_scalability.py to evaluate
 modification, reordering, forgery, selective reporting, and suppression attacks.
 
 Per trial the harness runs one full aggregation round with the SAMP-SA wrapper:
-  1. clients submit m_i = (c_i, pi_i, {e_i,j}); server issues a signed receipt;
+  1. clients submit m_i = (c_i, {e_i,j}) (no tag before the candidate); server
+     issues a signed receipt;
   2. server publishes the active set U1, the submission list L1 = {(i, H(m_i))},
      and a signature sigma_S over (e, U1, RT);
   3. each client checks its own inclusion in L1 (a suppressed client detects its
      exclusion and produces a publicly verifiable incrimination proof);
   4. clients endorse (e, U1, RT) with one signature each (piggybacked on the
      decryption-round message); the server must collect >= t matching;
-  5. clients run the unchanged linear verification equation.
+  5. after the candidate x* is fixed, the challenge seed is derived from it and
+     every client in U1 returns 9 tags over its own input; clients run the
+     state machine's check (``encryption.samp_verify``: range check plus the
+     s = 9 XOF projection equations).
 
 Attack semantics and expected outcomes:
   none      honest run; the aggregate must be accepted (false-rejection probe)
-  modify    server tampers with the aggregate tag A -> equation rejects
-  reorder   server replays a client's round-(e-1) submission in round e ->
-            equation rejects (tag bound to PRG(alpha || e-1))
-  forge     server fabricates a contribution for a non-registered client ->
-            equation rejects (no matching beta share)
-  selective server declares U1 but aggregates only a strict subset ->
-            equation rejects
+  modify    server tampers with the aggregate itself -> range or projection
+            check rejects
+  reorder   server replays a client's round-(e-1) submission in round e; the
+            victim is offline and returns no tag, so the server must invent one
+            -> projection check rejects
+  forge     server fabricates a contribution for a non-registered client and
+            must invent its tags -> projection check rejects
+  selective server declares U1 but aggregates only a strict subset; every
+            client in U1 answers over its own input -> projection check rejects
   suppress  server receipts client k's submission, then excludes k from U1 ->
             victim detects the exclusion and outputs a valid incrimination proof;
             remaining clients accept the aggregate over the endorsed set (by design)
@@ -38,12 +44,10 @@ from pathlib import Path
 
 import numpy as np
 
-from encryption.authenticated_enc import AEnc_message
+from encryption.authenticated_enc import AEnc_message, share_associated_data
 from encryption.key_agreement import KeyAgreement
 from encryption.paillier import PaillierCipher
-from encryption.prg import PRG_vector
-from encryption.secret_sharing import SShare
-from encryption import samp_utils
+from encryption import samp_utils, samp_verify
 from encryption.signing import (
     canonical_bytes,
     generate_signing_keypair,
@@ -52,9 +56,10 @@ from encryption.signing import (
     verify_signature,
 )
 from models.model import LeNet_mnist, CNN_cifar
+from real_threshold.protocol import ProtocolViolation
 from client import params_tolist
 
-MODULUS = 2147483647
+MODULUS = samp_verify.MODULUS
 
 ATTACKS = ["none", "modify", "reorder", "forge", "selective", "suppress"]
 
@@ -63,27 +68,35 @@ class Args:
     enc_batch_size = 4096
 
 
-def build_client_message(weighted_params, cipher, args, alpha, e, beta, threshold,
-                         n_clients, keys, client_id):
-    """One honest client's submission, mirroring paper_scalability.benchmark_once."""
-    packed, _, _, _ = samp_utils.samp_pack_params(weighted_params, cipher, args)
+def build_client_message(weighted_params, cipher, args, threshold, n_clients, keys, client_id,
+                         round_id):
+    """One honest client's submission, mirroring paper_scalability._upload.
+
+    The upload carries no tag; ``own_input`` and ``offsets`` stay with the
+    client and are used only for its post-candidate tags.
+    """
+    packed, quan_list, slot_bits, batch_size = samp_utils.samp_pack_params(
+        weighted_params, cipher, args
+    )
     encrypted = samp_utils.samp_encrypt_packed(packed, cipher)
-    tag, _ = samp_utils.compute_tag_packed(packed, alpha, e, beta, MODULUS)
-    client_shares = SShare(beta, threshold, n_clients, MODULUS)
-    share_map = {index - 1: value for index, value in client_shares}
+    offsets = samp_verify.new_offsets()
+    share_map = samp_verify.share_offsets(offsets, threshold, n_clients)
     relays = {}
     for recipient in range(n_clients):
         if recipient != client_id:
             relays[recipient] = AEnc_message(
                 keys[client_id][recipient],
-                (client_id, recipient, share_map[recipient]),
+                share_map[recipient],
+                share_associated_data("offset-share", round_id, client_id, recipient),
             )
-    public_part = (encrypted, tag, sorted(relays.items()))  # everything the server sees
+    public_part = (encrypted, sorted(relays.items()))  # everything the server sees
     return {
         "packed": packed,
+        "own_input": samp_utils.samp_client_input(quan_list, args.quan_bits),
+        "slot_bits": slot_bits,
+        "batch_size": batch_size,
         "encrypted": encrypted,
-        "tag": tag,
-        "beta": beta,
+        "offsets": offsets,
         "public_part": public_part,
         "hash": hash_object(public_part),
     }
@@ -145,9 +158,8 @@ def simulate_round(n_clients, threshold, quan_bits, quan_alpha, seed, model_name
               if not (attack == "reorder" and i == replay_victim)]
     inbox = {}
     for i in online:
-        beta = random.randint(0, MODULUS - 1)
         inbox[i] = build_client_message(
-            weighted_params, cipher, args, alpha, e, beta, threshold, n_clients, keys, i)
+            weighted_params, cipher, args, threshold, n_clients, keys, i, e)
 
     started = time.perf_counter()
     receipts = {
@@ -174,10 +186,10 @@ def simulate_round(n_clients, threshold, quan_bits, quan_alpha, seed, model_name
     elif attack == "forge":
         fake_id = n_clients  # not a registered client: no key agreement, no signing key
         fake_encrypted = [random.randrange(1, n_square) for _ in inbox[online[0]]["encrypted"]]
-        fake_public = (fake_encrypted, random.randrange(0, MODULUS), [])
+        fake_public = (fake_encrypted, [])
         inbox[fake_id] = {
-            "packed": None, "encrypted": fake_encrypted,
-            "tag": fake_public[1], "beta": None,
+            "packed": None, "own_input": None, "offsets": None,
+            "encrypted": fake_encrypted,
             "public_part": fake_public, "hash": hash_object(fake_public),
         }
     elif attack == "selective" and len(inbox) >= 2:
@@ -190,7 +202,6 @@ def simulate_round(n_clients, threshold, quan_bits, quan_alpha, seed, model_name
 
     # ---- Server aggregation ----
     agg_ids = aggregate_ids if aggregate_ids is not None else U1
-    A = sum(inbox[i]["tag"] for i in U1) % MODULUS
     L1 = [(i, inbox[i]["hash"]) for i in U1]
     RT = hash_object(L1)
     sigma_S = sign_message(server_sk, canonical_bytes(("samp-sa-set", e, tuple(U1), RT)))
@@ -224,24 +235,50 @@ def simulate_round(n_clients, threshold, quan_bits, quan_alpha, seed, model_name
     timings["endorse_verify_ms"] = 1000.0 * (time.perf_counter() - started) / max(len(endorsements), 1)
     endorsements_ok = consistent >= threshold
 
-    # ---- Verification phase (unchanged linear equation) ----
-    # packed ground truth mirrors the ciphertext domain (agg_ids); the tag
-    # domain covers U1. Any mismatch between the two domains breaks the equation.
-    real_packed = [inbox[i]["packed"] for i in agg_ids if inbox[i]["packed"] is not None]
+    # ---- Verification phase (state-machine check on the unpacked candidate) ----
+    # The candidate mirrors the ciphertext domain (agg_ids); tags and offsets
+    # cover U1. Any mismatch between the two domains breaks the equations.
+    real = [inbox[i] for i in agg_ids if inbox[i]["packed"] is not None]
     aggregate_packed = [
-        sum(client_batches[index] for client_batches in real_packed)
-        for index in range(len(real_packed[0]))
+        sum(message["packed"][index] for message in real)
+        for index in range(len(real[0]["packed"]))
     ]
     if attack == "modify":
-        # Modify the aggregate itself while leaving the honest tag sum intact.
-        # This exercises an actual aggregate/model tampering path rather than
-        # the historical A <- A + 1 tag-only branch.
+        # Modify the aggregate itself while leaving every honest tag intact.
         aggregate_packed[0] += 1
-    beta_sum = sum(inbox[i]["beta"] for i in U1 if inbox[i]["beta"] is not None) % MODULUS
-    r_e = PRG_vector(alpha, e, len(aggregate_packed), MODULUS)
-    packed_array = np.asarray(aggregate_packed, dtype=object) % MODULUS
-    expected = (int(np.dot(r_e, packed_array) % MODULUS) + beta_sum) % MODULUS
-    equation_holds = (expected == A)
+    equation_holds = True
+    try:
+        candidate = samp_utils.samp_unpack_signed(
+            aggregate_packed, real[0]["slot_bits"], real[0]["batch_size"],
+            len(real[0]["own_input"]), quan_bits, len(U1),
+        )
+    except ValueError:
+        equation_holds = False  # decoding range check
+    if equation_holds:
+        challenge = samp_verify.challenge_seed(alpha, e, candidate)
+        tags = []
+        for i in U1:
+            message = inbox[i]
+            responder_online = (
+                message["own_input"] is not None
+                and not (attack == "reorder" and i == replay_victim)
+            )
+            if responder_online:
+                tags.append(samp_verify.client_tags(
+                    message["own_input"], challenge, message["offsets"]))
+            else:
+                # Offline or fabricated identity: the server must invent tags.
+                tags.append(samp_verify.new_offsets())
+        offsets = samp_verify.sum_vectors(
+            inbox[i]["offsets"] for i in U1 if inbox[i]["offsets"] is not None)
+        try:
+            samp_verify.verify_candidate(
+                candidate, contributor_count=len(U1), signed_bits=quan_bits,
+                seed=challenge, offsets=offsets,
+                tag_sums=samp_verify.sum_vectors(tags),
+            )
+        except ProtocolViolation:
+            equation_holds = False
 
     accepted = endorsements_ok and not inclusion_failures and equation_holds
 
@@ -306,7 +343,6 @@ def simulate_round_capture_message(n_clients, threshold, quan_bits, quan_alpha,
     weighted_params = (np.asarray(params, dtype=np.float64) / n_clients).tolist()
     cipher = PaillierCipher()
     cipher.generate_key(n_length=2048)
-    alpha = os.urandom(32)
     args = Args()
     args.quan_bits = quan_bits
     args.quan_alpha = quan_alpha
@@ -317,12 +353,8 @@ def simulate_round_capture_message(n_clients, threshold, quan_bits, quan_alpha,
         [None if i == j else agreements[i].KAgree(public_keys[j]) for j in range(n_clients)]
         for i in range(n_clients)
     ]
-    beta = random.randint(0, MODULUS - 1)
-    # advance the RNG past earlier clients' betas
-    for _ in range(victim):
-        beta = random.randint(0, MODULUS - 1)
     return build_client_message(
-        weighted_params, cipher, args, alpha, e, beta, threshold, n_clients, keys, victim)
+        weighted_params, cipher, args, threshold, n_clients, keys, victim, e)
 
 
 def main():

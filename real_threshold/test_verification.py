@@ -10,18 +10,26 @@ from real_threshold.protocol import (
     domain_hash,
 )
 from real_threshold.verification import (
+    RoundResponseLog,
     PairwiseMasker,
     bound_challenges,
     verify_aggregate_projection,
 )
 
 
-def setup():
+def masker(identity, directory):
+    return PairwiseMasker(
+        identity,
+        response_log=RoundResponseLog(directory / f"{identity.name}-responses.json"),
+    )
+
+
+def setup(directory):
     identities = [Identity(f"p{i}") for i in range(4)]
     signature_keys = {identity.name: identity.public_key_bytes for identity in identities}
     witnesses = [Witness(identity) for identity in identities]
     board = QuorumBoard(signature_keys, 1)
-    maskers = [PairwiseMasker(identity) for identity in identities]
+    maskers = [masker(identity, directory) for identity in identities]
     mask_registrations = {
         masker.identity.name: masker.registration(1) for masker in maskers
     }
@@ -57,8 +65,8 @@ def make_responses(state, vectors, beacon, modulus=2**127 - 1):
     ]
 
 
-def test_pairwise_masks_hide_individual_tags_and_cancel_in_aggregate():
-    state = setup()
+def test_pairwise_masks_hide_individual_tags_and_cancel_in_aggregate(tmp_path):
+    state = setup(tmp_path)
     _, signature_keys, board, manifest_qc, candidate_qc, _, _ = state
     modulus = 2**127 - 1
     beacon = domain_hash("TEST-BEACON", candidate_qc.entry.digest)
@@ -73,8 +81,8 @@ def test_pairwise_masks_hide_individual_tags_and_cancel_in_aggregate():
     )
 
 
-def test_modified_aggregate_and_missing_response_fail():
-    state = setup()
+def test_modified_aggregate_and_missing_response_fail(tmp_path):
+    state = setup(tmp_path)
     _, signature_keys, board, manifest_qc, candidate_qc, _, _ = state
     modulus = 2**127 - 1
     beacon = domain_hash("TEST-BEACON", candidate_qc.entry.digest)
@@ -93,13 +101,13 @@ def test_modified_aggregate_and_missing_response_fail():
         )
 
 
-def test_server_cannot_substitute_mask_key_or_issue_second_challenge():
-    state = setup()
+def test_server_cannot_substitute_mask_key_or_issue_second_challenge(tmp_path):
+    state = setup(tmp_path)
     identities, signature_keys, board, manifest_qc, candidate_qc, maskers, registrations = state
     modulus = 2**127 - 1
     beacon = domain_hash("TEST-BEACON", candidate_qc.entry.digest)
     forged = dict(registrations)
-    attacker_key = PairwiseMasker(Identity("attacker")).public_key_bytes
+    attacker_key = masker(Identity("attacker"), tmp_path).public_key_bytes
     original = registrations["p1"]
     forged["p1"] = type(original)(1, "p1", attacker_key, original.signature)
     with pytest.raises(ProtocolViolation, match="not bound by the manifest"):
@@ -127,7 +135,7 @@ def test_server_cannot_substitute_mask_key_or_issue_second_challenge():
         registrations,
     )
     second_beacon = domain_hash("SECOND-BEACON", candidate_qc.entry.digest)
-    with pytest.raises(ProtocolViolation, match="second challenge"):
+    with pytest.raises(ProtocolViolation, match="one candidate and challenge set per round"):
         maskers[0].response(
             board,
             manifest_qc,
@@ -141,19 +149,43 @@ def test_server_cannot_substitute_mask_key_or_issue_second_challenge():
         )
 
 
-def test_ephemeral_mask_key_cannot_be_registered_for_two_rounds():
-    masker = PairwiseMasker(Identity("p0"))
-    masker.registration(1)
+def test_second_challenge_set_is_refused_after_client_restart(tmp_path):
+    state = setup(tmp_path)
+    identities, signature_keys, board, manifest_qc, candidate_qc, maskers, registrations = state
+    modulus = 2**127 - 1
+    beacon = domain_hash("TEST-BEACON", candidate_qc.entry.digest)
+    maskers[0].response(
+        board, manifest_qc, candidate_qc, [1, 2], beacon, 2, modulus,
+        signature_keys, registrations,
+    )
+    # Same client identity, key, and durable log after a process restart.
+    restarted = PairwiseMasker(
+        identities[0],
+        maskers[0]._private_key,
+        response_log=RoundResponseLog(tmp_path / "p0-responses.json"),
+    )
+    restarted.registration(1)
+    second_beacon = domain_hash("SECOND-BEACON", candidate_qc.entry.digest)
+    with pytest.raises(ProtocolViolation, match="one candidate and challenge set per round"):
+        restarted.response(
+            board, manifest_qc, candidate_qc, [1, 2], second_beacon, 2, modulus,
+            signature_keys, registrations,
+        )
+
+
+def test_ephemeral_mask_key_cannot_be_registered_for_two_rounds(tmp_path):
+    first = masker(Identity("p0"), tmp_path)
+    first.registration(1)
     with pytest.raises(ProtocolViolation, match="reused across rounds"):
-        masker.registration(2)
+        first.registration(2)
 
 
-def test_integrated_plaintext_candidate_binds_the_verified_vector():
+def test_integrated_plaintext_candidate_binds_the_verified_vector(tmp_path):
     identities = [Identity(f"p{i}") for i in range(4)]
     signature_keys = {identity.name: identity.public_key_bytes for identity in identities}
     witnesses = [Witness(identity) for identity in identities]
     board = QuorumBoard(signature_keys, 1)
-    maskers = [PairwiseMasker(identity) for identity in identities]
+    maskers = [masker(identity, tmp_path) for identity in identities]
     registrations = {
         masker.identity.name: masker.registration(7) for masker in maskers
     }

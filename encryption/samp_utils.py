@@ -6,16 +6,19 @@ The functional SAMP path uses public-bias packed integers:
 - Each client quantizes its weighted update as signed integers, adds the same
   public offset to every coordinate, packs the nonnegative values, and encrypts
   each batch with Paillier.  The aggregate decoder subtracts ``n`` offsets.
-- The verification tag is computed over the packed batches, so the server only
-  needs to return the decrypted packed sums; clients unpack them locally.
+- Verification runs on the unpacked signed aggregate, not on packed batches:
+  ``samp_unpack_signed`` recovers x* (with the canonical range check) and
+  ``encryption.samp_verify`` applies the state machine's projection check.
 """
 import numpy as np
 from encryption.quantize import (
     batch_padding,
+    decode_paillier_biased_aggregate,
     packed_slot_bits,
+    paillier_public_bias,
     quantize_paillier_biased,
     unbatching_padding,
-    unquantize_paillier_biased_aggregate,
+    unquantize_signed,
 )
 
 
@@ -71,20 +74,33 @@ def samp_decrypt_packed(cipher_list, cls_paillier):
     return [0 if c == 0 else cls_paillier.decrypt(c) for c in cipher_list]
 
 
-def samp_unpack_global(packed_sums, slot_bits, batch_size, total_sum, quan_bits, num_clients, alpha=5.0, aggregation_weight=1.0):
-    """Unpack decrypted packed sums and unquantize to floats."""
+def samp_unpack_signed(packed_sums, slot_bits, batch_size, total_sum, quan_bits, num_clients):
+    """Unpack decrypted packed sums into the signed aggregate x* (Python ints).
+
+    Removes the public bias ``num_clients * Delta`` and rejects any coordinate
+    outside ``[-num_clients * Delta, num_clients * Delta]``.
+    """
     quan_sum = unbatching_padding(np.array(packed_sums, dtype=object), slot_bits, batch_size)
     quan_sum = quan_sum[:total_sum]
-    return unquantize_paillier_biased_aggregate(
-        quan_sum, quan_bits, num_clients, alpha=alpha,
-        aggregation_weight=aggregation_weight,
+    decoded = decode_paillier_biased_aggregate(quan_sum, quan_bits, num_clients)
+    return [int(value) for value in decoded]
+
+
+def samp_client_input(quan_list, quan_bits):
+    """A client's signed quantized input x_i from its biased packing list."""
+    delta = paillier_public_bias(quan_bits)
+    return [int(value) - delta for value in quan_list]
+
+
+def samp_unpack_global(packed_sums, slot_bits, batch_size, total_sum, quan_bits, num_clients, alpha=5.0, aggregation_weight=1.0):
+    """Unpack decrypted packed sums and unquantize to floats."""
+    signed = samp_unpack_signed(packed_sums, slot_bits, batch_size, total_sum, quan_bits, num_clients)
+    return samp_dequantize(signed, quan_bits, alpha=alpha, aggregation_weight=aggregation_weight)
+
+
+def samp_dequantize(signed_aggregate, quan_bits, alpha=5.0, aggregation_weight=1.0):
+    """Floats from a verified signed aggregate x*."""
+    return unquantize_signed(
+        np.asarray(signed_aggregate, dtype=np.int64), quan_bits,
+        alpha=alpha, aggregation_weight=aggregation_weight,
     )
-
-
-def compute_tag_packed(packed_batches, alpha, epoch, beta_i, modulus=MODULUS):
-    """Compute SAMP tag: pi = <r_e, packed_batches> + beta (mod modulus)."""
-    from encryption.prg import PRG_vector
-    r_e = PRG_vector(alpha, epoch, len(packed_batches), modulus)
-    packed_arr = np.array(packed_batches, dtype=object) % modulus
-    inner = int(np.dot(r_e, packed_arr) % modulus)
-    return (inner + beta_i) % modulus, r_e

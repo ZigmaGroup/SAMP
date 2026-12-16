@@ -16,10 +16,11 @@ import torch.optim as optim
 import tenseal as ts
 
 from client import enc_params, params_tolist, params_tomodel, test_epoch, train_epoch
-from encryption import samp_utils
+from encryption import samp_utils, samp_verify
+from real_threshold.protocol import ProtocolViolation
 from encryption.bfv import bfv_dec, bfv_enc
 from encryption.paillier import PaillierCipher, paillier_dec, paillier_enc
-from encryption.quantize import quantization_diagnostics
+from encryption.quantize import quantization_diagnostics, quantize_signed
 from utils.checkpoint import (
     load_client_checkpoint,
     restore_server_state,
@@ -51,6 +52,10 @@ PHASE_FIELDS = [
     'quant_max_abs_input', 'quant_effective_alpha', 'quant_max_abs_over_alpha',
     'quantization_step', 'quantization_mae', 'quantization_rmse',
     'accuracy', 'loss',
+    # Appended (post-candidate tags) so files with the old header stay aligned.
+    'client_tag_sum_seconds', 'client_tag_max_seconds', 'projections',
+    # Appended: the slowest roster member's sum of offset shares.
+    'member_offset_sum_max_seconds',
 ]
 
 
@@ -62,6 +67,11 @@ def _scheme_name(args):
     if args.algorithm == 'bfv':
         return 'T-BFV' if args.use_threshold else 'BFV'
     return args.algorithm.upper()
+
+
+def _runs_samp_check(args):
+    """SAMP-Paillier and SAMP-BFV both run the s = 9 check in this simulation."""
+    return bool(args.enc and args.use_threshold and args.algorithm in ('paillier', 'bfv'))
 
 
 def _append_phase_csv(args, row):
@@ -153,18 +163,17 @@ def _client_round_worker(
             )
         if args.use_threshold:
             encode_begin = time.perf_counter()
-            packed, _, slot_bits, batch_size = samp_utils.samp_pack_params(weighted, cipher, args)
+            packed, quan_list, slot_bits, batch_size = samp_utils.samp_pack_params(weighted, cipher, args)
             upload['encode_time'] = time.perf_counter() - encode_begin
             encrypt_begin = time.perf_counter()
             upload['payload'] = samp_utils.samp_encrypt_packed(packed, cipher)
             upload['encryption_time'] = time.perf_counter() - encrypt_begin
             upload['slot_bits'] = slot_bits
             upload['packed_batch_size'] = batch_size
-            beta = random.randint(0, samp_utils.MODULUS - 1)
-            proof_begin = time.perf_counter()
-            upload['tag'], _ = samp_utils.compute_tag_packed(packed, crypto_config['alpha'], epoch, beta)
-            upload['beta'] = beta
-            upload['proof_time'] = time.perf_counter() - proof_begin
+            _attach_offset_shares(
+                upload, args, samp_utils.samp_client_input(quan_list, args.quan_bits),
+                upload_path, rank,
+            )
         else:
             upload['payload'], timing = paillier_enc(weighted, cipher, args, return_timing=True)
             upload['encode_time'] = timing['encode_seconds']
@@ -182,9 +191,13 @@ def _client_round_worker(
         if args.algorithm == 'bfv':
             with open(os.path.join(args.data_dir, 'bfv_ctx'), 'rb') as handle:
                 context = ts.context_from(handle.read())
+            # x_i before bfv_enc pads params in place.
+            own_input = _bfv_client_input(params, args) if args.use_threshold else None
             upload['payload'], timing = bfv_enc(params, context, args, return_timing=True)
             upload['encode_time'] = timing['encode_seconds']
             upload['encryption_time'] = timing['encrypt_seconds']
+            if args.use_threshold:
+                _attach_offset_shares(upload, args, own_input, upload_path, rank)
         else:
             enc_begin = time.perf_counter()
             upload['payload'] = enc_params(params, {}, args, epoch=epoch)
@@ -205,6 +218,38 @@ def _client_round_worker(
     upload['uplink_bytes'] = len(pickle.dumps(protocol_message, protocol=pickle.HIGHEST_PROTOCOL))
     upload['serialize_time'] = time.perf_counter() - serialize_begin
     torch.save(upload, upload_path)
+
+
+def _client_secret_path(upload_path, rank):
+    return Path(upload_path).parent / ('client_secret_{}.pt'.format(rank))
+
+
+def _bfv_client_input(params, args):
+    """A SAMP-BFV client's signed quantized input x_i (the BFV slot values)."""
+    return [
+        int(value) for value in quantize_signed(
+            params, args.quan_bits, alpha=args.quan_alpha,
+            aggregation_weight=args.quant_weight_scale,
+        )
+    ]
+
+
+def _attach_offset_shares(upload, args, own_input, upload_path, rank):
+    """Upload Shamir shares of 9 offsets; no tag before the candidate.
+
+    The same step for SAMP-Paillier and SAMP-BFV. The offsets and x_i stay
+    in the client's private state for the post-candidate tag step.
+    """
+    proof_begin = time.perf_counter()
+    offsets = samp_verify.new_offsets()
+    upload['offset_shares'] = samp_verify.share_offsets(
+        offsets, args.threshold, args.n_clients
+    )
+    upload['proof_time'] = time.perf_counter() - proof_begin
+    torch.save(
+        {'own_input': own_input, 'offsets': offsets},
+        _client_secret_path(upload_path, rank),
+    )
 
 
 def _round_clients_worker(
@@ -241,8 +286,11 @@ class _IncrementalAggregator:
         self.slot_bits = None
         self.packed_batch_size = None
         self.uplink_bytes = 0
-        self.tag_sum = 0
-        self.beta_sum = 0
+        self.contributors = []
+        self.summed_offset_shares = {}
+        self.member_offset_sum_seconds = {}  # holder -> its share sums, all uploads
+        self.client_tag_seconds = []
+        self.spool = None
         self.homomorphic_aggregate_seconds = 0.0
         self.decrypt_or_combine_seconds = 0.0
         self.decode_seconds = 0.0
@@ -274,8 +322,7 @@ class _IncrementalAggregator:
             if self.args.use_threshold:
                 self.slot_bits = upload['slot_bits']
                 self.packed_batch_size = upload['packed_batch_size']
-                self.tag_sum = (self.tag_sum + upload['tag']) % samp_utils.MODULUS
-                self.beta_sum = (self.beta_sum + upload['beta']) % samp_utils.MODULUS
+                self._add_offset_shares(rank, upload)
             if self.value is None:
                 self.value = list(payload)
             else:
@@ -287,6 +334,8 @@ class _IncrementalAggregator:
             self.homomorphic_aggregate_seconds += time.perf_counter() - aggregate_start
             return
         if self.args.algorithm == 'bfv':
+            if self.args.use_threshold:
+                self._add_offset_shares(rank, upload)
             if self.value is None:
                 self.value = list(payload)
             else:
@@ -314,6 +363,59 @@ class _IncrementalAggregator:
                     self.value[index] = current.serialize()
             self.homomorphic_aggregate_seconds += time.perf_counter() - aggregate_start
 
+    def _add_offset_shares(self, rank, upload):
+        self.contributors.append(rank)
+        for holder, share in upload['offset_shares'].items():
+            # Roster member `holder` adds this client's share to its sum.
+            sum_start = time.perf_counter()
+            previous = self.summed_offset_shares.get(holder)
+            self.summed_offset_shares[holder] = (
+                tuple(share) if previous is None
+                else samp_verify.sum_vectors([previous, share])
+            )
+            self.member_offset_sum_seconds[holder] = (
+                self.member_offset_sum_seconds.get(holder, 0.0)
+                + time.perf_counter() - sum_start
+            )
+
+    def _verify_candidate(self, candidate):
+        """Post-candidate tags and the s = 9 check; shared by both SAMP schemes."""
+        # Post-candidate client step: each client reads only its own
+        # private state and answers 9 tags over its own input.
+        setup_secret = self.kwargs_IPC['threshold_setup']['alpha']
+        seed = samp_verify.challenge_seed(setup_secret, self.epoch, candidate)
+        tags = []
+        for rank in self.contributors:
+            secret_path = Path(self.spool) / ('client_secret_{}.pt'.format(rank))
+            state = torch.load(secret_path, map_location='cpu', weights_only=False)
+            tag_start = time.perf_counter()
+            tags.append(samp_verify.client_tags(state['own_input'], seed, state['offsets']))
+            self.client_tag_seconds.append(time.perf_counter() - tag_start)
+            secret_path.unlink()
+            del state
+
+        # Client-side verification: offsets from t summed shares, then the
+        # state machine's range and s = 9 projection check.
+        verify_start = time.perf_counter()
+        holders = sorted(self.summed_offset_shares)[: self.args.threshold]
+        offsets = samp_verify.aggregate_offsets(
+            {holder: self.summed_offset_shares[holder] for holder in holders},
+            self.args.threshold,
+        )
+        verifier_seed = samp_verify.challenge_seed(setup_secret, self.epoch, candidate)
+        try:
+            samp_verify.verify_candidate(
+                candidate,
+                contributor_count=len(self.contributors),
+                signed_bits=self.args.quan_bits,
+                seed=verifier_seed,
+                offsets=offsets,
+                tag_sums=samp_verify.sum_vectors(tags),
+            )
+        except ProtocolViolation as error:
+            raise ValueError('Sequential SAMP verification failed: {}'.format(error)) from error
+        self.verification_seconds = time.perf_counter() - verify_start
+
     def decode(self):
         if not self.args.enc:
             return self.value.tolist()
@@ -322,25 +424,26 @@ class _IncrementalAggregator:
             packed = samp_utils.samp_decrypt_packed(self.value, self.paillier)
             self.decrypt_or_combine_seconds = time.perf_counter() - combine_start
             self.combine_mode = 'simulated_server_decrypt'
-            verify_start = time.perf_counter()
-            expected_tag, _ = samp_utils.compute_tag_packed(
-                packed, self.kwargs_IPC['threshold_setup']['alpha'], self.epoch, self.beta_sum
-            )
-            if expected_tag != self.tag_sum:
-                raise ValueError('Sequential SAMP packed-tag verification failed')
-            self.verification_seconds = time.perf_counter() - verify_start
+            # The combiner unpacks the candidate x* (canonical range check).
             decode_start = time.perf_counter()
-            result = samp_utils.samp_unpack_global(
+            candidate = samp_utils.samp_unpack_signed(
                 packed,
                 self.slot_bits,
                 self.packed_batch_size,
                 self.total_params,
                 self.args.quan_bits,
-                self.args.n_clients,
+                len(self.contributors),
+            )
+            self.decode_seconds = time.perf_counter() - decode_start
+            self._verify_candidate(candidate)
+            dequantize_start = time.perf_counter()
+            result = samp_utils.samp_dequantize(
+                candidate,
+                self.args.quan_bits,
                 alpha=self.args.quan_alpha,
                 aggregation_weight=self.args.quant_weight_scale,
             ).tolist()
-            self.decode_seconds = time.perf_counter() - decode_start
+            self.decode_seconds += time.perf_counter() - dequantize_start
             return result
         if self.args.algorithm == 'paillier':
             result, timing = paillier_dec(
@@ -350,6 +453,30 @@ class _IncrementalAggregator:
             self.decode_seconds = timing['decode_seconds']
             self.combine_mode = 'standard_decrypt'
             return result.tolist()
+        if self.args.algorithm == 'bfv' and self.args.use_threshold:
+            with open(os.path.join(self.args.data_dir, 'bfv_ctx_full'), 'rb') as handle:
+                full_context = ts.context_from(handle.read())
+            secret_key = full_context.secret_key()
+            decrypt_start = time.perf_counter()
+            quantized = []
+            for serialized in self.value:
+                quantized.extend(ts.BFVVector.load(self.context, serialized).decrypt(secret_key))
+            self.decrypt_or_combine_seconds = time.perf_counter() - decrypt_start
+            self.combine_mode = 'simulated_server_decrypt'
+            # The candidate x*: the signed slot sums, padding dropped.
+            decode_start = time.perf_counter()
+            candidate = [int(value) for value in quantized[:self.total_params]]
+            self.decode_seconds = time.perf_counter() - decode_start
+            self._verify_candidate(candidate)
+            dequantize_start = time.perf_counter()
+            result = samp_utils.samp_dequantize(
+                candidate,
+                self.args.quan_bits,
+                alpha=self.args.quan_alpha,
+                aggregation_weight=self.args.quant_weight_scale,
+            ).tolist()
+            self.decode_seconds += time.perf_counter() - dequantize_start
+            return result
         if self.args.algorithm == 'bfv':
             with open(os.path.join(self.args.data_dir, 'bfv_ctx_full'), 'rb') as handle:
                 full_context = ts.context_from(handle.read())
@@ -368,7 +495,7 @@ class _IncrementalAggregator:
             )
             self.decrypt_or_combine_seconds = timing['decrypt_seconds']
             self.decode_seconds = timing['decode_seconds']
-            self.combine_mode = 'simulated_server_decrypt' if self.args.use_threshold else 'standard_decrypt'
+            self.combine_mode = 'standard_decrypt'
             return result.tolist()[:self.total_params]
         secret_key = self.context.secret_key()
         decrypt_start = time.perf_counter()
@@ -424,9 +551,8 @@ def run_sequential(
     crypto_config = {}
     if args.enc and args.algorithm == 'paillier':
         crypto_config['paillier_public_key'] = kwargs_IPC['enc_tools']['cls_paillier'].get_public_key()
-        if args.use_threshold:
-            crypto_config['alpha'] = kwargs_IPC['threshold_setup']['alpha']
-            logging('Sequential SAMP uses centralized functional tag verification; threshold combine remains simulated', args)
+    if args.enc and args.use_threshold and args.algorithm in ('paillier', 'bfv'):
+        logging('Sequential SAMP verifies the candidate with the state machine check (s = 9, post-candidate tags); threshold combine remains simulated', args)
 
     try:
         for epoch in range(getattr(args, 'start_epoch', 0), args.epochs):
@@ -455,6 +581,7 @@ def run_sequential(
             # This avoids repeated TenSEAL thread-pool initialization across spawned
             # client processes while keeping at most one client model resident.
             aggregator = _IncrementalAggregator(args, kwargs_IPC, total_params, train_weights, epoch)
+            aggregator.spool = spool
             for rank in range(args.n_clients):
                 upload_path = spool / ('upload_{}.pt'.format(rank))
                 if not upload_path.exists():
@@ -540,7 +667,7 @@ def run_sequential(
             round_wall = time.perf_counter() - round_start
             online_protocol = (
                 sum(encode_times) + sum(encryption_times) + sum(proof_times) +
-                sum(serialize_times) +
+                sum(serialize_times) + sum(aggregator.client_tag_seconds) +
                 aggregator.homomorphic_aggregate_seconds +
                 aggregator.decrypt_or_combine_seconds + aggregator.verification_seconds +
                 aggregator.decode_seconds + model_update_time
@@ -579,7 +706,7 @@ def run_sequential(
                 'combine_mode': aggregator.combine_mode,
                 'partial_decrypt_mode': 'not_implemented' if args.use_threshold else 'not_applicable',
                 'verification_mode': (
-                    'centralized_functional' if args.use_threshold and args.algorithm == 'paillier'
+                    'state_machine_projection_s9' if _runs_samp_check(args)
                     else ('not_implemented' if args.use_threshold else 'not_applicable')
                 ),
                 'setup_seconds': getattr(args, 'crypto_setup_seconds', 0.0) if epoch == 0 else 0.0,
@@ -593,6 +720,13 @@ def run_sequential(
                 'client_proof_max_seconds': max(proof_times, default=0.0),
                 'client_serialize_sum_seconds': sum(serialize_times),
                 'client_serialize_max_seconds': max(serialize_times, default=0.0),
+                'client_tag_sum_seconds': sum(aggregator.client_tag_seconds),
+                'client_tag_max_seconds': max(aggregator.client_tag_seconds, default=0.0),
+                'projections': samp_verify.PROJECTIONS if _runs_samp_check(args) else '',
+                'member_offset_sum_max_seconds': (
+                    max(aggregator.member_offset_sum_seconds.values(), default=0.0)
+                    if _runs_samp_check(args) else ''
+                ),
                 'client_crypto_sum_seconds': sum(encode_times) + sum(encryption_times) + sum(proof_times),
                 'client_crypto_max_seconds': max(
                     [e + c + p for e, c, p in zip(encode_times, encryption_times, proof_times)],
@@ -603,8 +737,7 @@ def run_sequential(
                 'partial_decrypt_seconds': '',
                 'server_decrypt_or_combine_seconds': aggregator.decrypt_or_combine_seconds,
                 'verification_seconds': (
-                    aggregator.verification_seconds
-                    if args.use_threshold and args.algorithm == 'paillier' else ''
+                    aggregator.verification_seconds if _runs_samp_check(args) else ''
                 ),
                 'decode_seconds': aggregator.decode_seconds,
                 'model_update_seconds': model_update_time,

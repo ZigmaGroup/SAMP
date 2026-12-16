@@ -29,6 +29,7 @@ from openfhe import (
 )
 
 from real_threshold.bfv_frames import OpenFHEBFVBatchAdapter
+from real_threshold.bfv_resharing import keygen_chain, reshare, write_holder_keys
 from real_threshold.network_protocol_smoke import generate_tls_material
 from real_threshold.protocol import (
     BeaconContributor,
@@ -41,7 +42,12 @@ from real_threshold.protocol import (
     domain_hash,
     make_submission,
 )
-from real_threshold.verification import PairwiseMasker, verify_aggregate_projection
+from real_threshold.state_machine import P1_PROJECTIONS, P1_VERIFICATION_MODULUS
+from real_threshold.verification import (
+    RoundResponseLog,
+    PairwiseMasker,
+    verify_aggregate_projection,
+)
 from real_threshold.wire import qc_to_wire, submission_to_wire
 
 
@@ -67,6 +73,15 @@ async def wait_ready(session: aiohttp.ClientSession, urls: list[str]) -> list[di
     raise RuntimeError("BFV party services did not become ready")
 
 
+# Three key holders reshare their n-of-n key generation 2-of-3, so t = 2; with
+# h_min = 2 the key holders accept any committed subset of at least
+# n_min = t - 1 + h_min = 3 clients. The honest release uses S = {bfv1, bfv2}.
+KEY_HOLDERS = 3
+KEY_HOLDER_THRESHOLD = 2
+MIN_HONEST = 2
+HONEST_DECRYPTION_SET = ["bfv1", "bfv2"]
+
+
 def write_registry(path: Path, identities: list[Identity]) -> dict[str, bytes]:
     public = {identity.name: identity.public_key_bytes for identity in identities}
     path.write_text(
@@ -84,6 +99,9 @@ def launch_service(
     port: int,
     client_registry: Path,
     witness_registry: Path,
+    holder_registry: Path,
+    holder_key: Path,
+    extra_args: tuple[str, ...] = (),
 ):
     log = (base / "logs" / f"{name}.log").open("ab")
     command = [
@@ -104,12 +122,21 @@ def launch_service(
         str(witness_registry),
         "--max-faulty-witnesses",
         "1",
+        "--threshold",
+        str(KEY_HOLDER_THRESHOLD),
+        "--min-honest",
+        str(MIN_HONEST),
+        "--holder-registry-file",
+        str(holder_registry),
+        "--holder-key-file",
+        str(holder_key),
         "--tls-cert-file",
         str(tls_files[f"{name}_cert"]),
         "--tls-key-file",
         str(tls_files[f"{name}_key"]),
         "--client-ca-file",
         str(tls_files["ca"]),
+        *extra_args,
     ]
     process = subprocess.Popen(
         command,
@@ -127,6 +154,7 @@ def make_context():
     parameters.SetMultiplicativeDepth(0)
     parameters.SetSecurityLevel(HEStd_128_classic)
     parameters.SetMultipartyMode(NOISE_FLOODING_MULTIPARTY)
+    parameters.SetThresholdNumOfParties(KEY_HOLDERS)
     context = GenCryptoContext(parameters)
     context.Enable(PKE)
     context.Enable(LEVELEDSHE)
@@ -149,7 +177,8 @@ async def exercise(args: argparse.Namespace) -> dict[str, Any]:
         witness_registry, [witness.identity for witness in witnesses]
     )
 
-    names = [f"bfv{index}" for index in range(3)]
+    names = [f"bfv{index}" for index in range(KEY_HOLDERS)]
+    holder_registry, holder_keys = write_holder_keys(args.output_dir / "holder-keys", names)
     tls_files = generate_tls_material(args.output_dir, names)
     urls = [f"https://127.0.0.1:{args.base_port + index}" for index in range(3)]
     processes = []
@@ -164,6 +193,8 @@ async def exercise(args: argparse.Namespace) -> dict[str, Any]:
             port,
             client_registry,
             witness_registry,
+            holder_registry,
+            holder_keys[name],
         )
         processes.append(process)
         logs.append(log)
@@ -183,19 +214,18 @@ async def exercise(args: argparse.Namespace) -> dict[str, Any]:
 
             context = make_context()
             context_bytes = bytes(Serialize(context, BINARY))
-            joined_public = None
-            joined_public_history = []
+
+
+            async def post(url, path, payload):
+                return await post_json(session, url + path, payload)
+
             keygen_started = time.perf_counter()
-            for index, url in enumerate(urls):
-                payload = {"context": context_bytes.hex()}
-                if index > 0:
-                    payload["previous_public_key"] = joined_public.hex()
-                status, body = await post_json(session, url + "/keygen", payload)
-                if status != 200:
-                    raise AssertionError(f"BFV keygen party {index} failed: {body}")
-                joined_public = bytes.fromhex(body["public_key"])
-                joined_public_history.append(joined_public)
+            joined_public_history = await keygen_chain(post, urls, context_bytes)
+            joined_public = joined_public_history[-1]
             keygen_seconds = time.perf_counter() - keygen_started
+            reshare_started = time.perf_counter()
+            await reshare(post, urls, joined_public)
+            reshare_seconds = time.perf_counter() - reshare_started
             public_key = DeserializePublicKeyString(joined_public, BINARY)
             adapter = OpenFHEBFVBatchAdapter(context)
 
@@ -221,7 +251,9 @@ async def exercise(args: argparse.Namespace) -> dict[str, Any]:
                 candidate: bytes,
                 source_containers: list[bytes],
                 selected: tuple[int, ...] | None = None,
+                decryption_set: list[str] | None = None,
             ):
+                decryption_set = list(names if decryption_set is None else decryption_set)
                 retained = selected if selected is not None else tuple(range(len(clients)))
                 submissions = [
                     make_submission(round_id, clients[index], source_containers[index])
@@ -241,6 +273,7 @@ async def exercise(args: argparse.Namespace) -> dict[str, Any]:
                         "aggregate_ciphertext_digest": domain_hash(
                             "SAMP-AGGREGATE-CIPHERTEXT", candidate
                         ).hex(),
+                        "decryption_set": decryption_set,
                     },
                 )
                 candidate_qc = board.certify(candidate_entry, witnesses[: board.quorum])
@@ -249,6 +282,7 @@ async def exercise(args: argparse.Namespace) -> dict[str, Any]:
                     "candidate_qc": qc_to_wire(candidate_qc),
                     "submissions": [submission_to_wire(item) for item in submissions],
                     "candidate": candidate.hex(),
+                    "decryption_set": decryption_set,
                 }
                 return payload, manifest_qc, candidate_qc
 
@@ -302,14 +336,18 @@ async def exercise(args: argparse.Namespace) -> dict[str, Any]:
 
             authorization_qc_started = time.perf_counter()
             honest_payload, release_manifest_qc, authorized_ciphertext_qc = certify_round(
-                4, honest_aggregate, containers
+                4, honest_aggregate, containers, decryption_set=HONEST_DECRYPTION_SET
             )
+            honest_urls = [urls[names.index(name)] for name in HONEST_DECRYPTION_SET]
             authorization_qc_seconds = time.perf_counter() - authorization_qc_started
             if release_manifest_qc.entry.previous_digest != roster_qc.entry.digest:
                 raise AssertionError("ciphertext manifest is not chained to the fixed roster")
             partial_started = time.perf_counter()
             honest_results = await asyncio.gather(
-                *(post_json(session, url + "/partial-decrypt", honest_payload) for url in urls)
+                *(
+                    post_json(session, url + "/partial-decrypt", honest_payload)
+                    for url in honest_urls
+                )
             )
             partial_seconds = time.perf_counter() - partial_started
             if any(status != 200 for status, _ in honest_results):
@@ -326,7 +364,15 @@ async def exercise(args: argparse.Namespace) -> dict[str, Any]:
             # transcript.  This benchmark uses in-process client objects for
             # the beacon and projection phase; the BFV key holders remain
             # separate mTLS processes.
-            maskers = [PairwiseMasker(identity) for identity in clients]
+            maskers = [
+                PairwiseMasker(
+                    identity,
+                    response_log=RoundResponseLog(
+                        args.output_dir / "client-state" / f"{identity.name}-responses.json"
+                    ),
+                )
+                for identity in clients
+            ]
             registrations = {
                 masker.identity.name: masker.registration(4) for masker in maskers
             }
@@ -404,8 +450,8 @@ async def exercise(args: argparse.Namespace) -> dict[str, Any]:
                     plaintext_candidate_qc,
                     vector,
                     beacon,
-                    5,
-                    2**31 - 1,
+                    P1_PROJECTIONS,
+                    P1_VERIFICATION_MODULUS,
                     client_public,
                     registrations,
                 )
@@ -421,8 +467,8 @@ async def exercise(args: argparse.Namespace) -> dict[str, Any]:
                 projection_responses,
                 recovered,
                 beacon,
-                5,
-                2**31 - 1,
+                P1_PROJECTIONS,
+                P1_VERIFICATION_MODULUS,
             )
             projection_verify_seconds = time.perf_counter() - projection_verify_started
             integrated_smoke_path_seconds = sum(
@@ -442,8 +488,15 @@ async def exercise(args: argparse.Namespace) -> dict[str, Any]:
                 )
             )
 
+            outside = urls[names.index("bfv0")]
+            status, body = await post_json(session, outside + "/partial-decrypt", honest_payload)
+            if status == 200 or "not in the fixed decryption set" not in body.get("error", ""):
+                raise AssertionError("a key holder outside S released a partial decryption")
             cached_results = await asyncio.gather(
-                *(post_json(session, url + "/partial-decrypt", honest_payload) for url in urls)
+                *(
+                    post_json(session, url + "/partial-decrypt", honest_payload)
+                    for url in honest_urls
+                )
             )
             if any(status != 200 or not body["cached"] for status, body in cached_results):
                 raise AssertionError("idempotent retry did not return cached partial decryptions")
@@ -460,6 +513,8 @@ async def exercise(args: argparse.Namespace) -> dict[str, Any]:
                 args.base_port + restart_index,
                 client_registry,
                 witness_registry,
+                holder_registry,
+                holder_keys[names[restart_index]],
             )
             processes.append(replacement)
             logs.append(replacement_log)
@@ -497,9 +552,12 @@ async def exercise(args: argparse.Namespace) -> dict[str, Any]:
                 raise AssertionError("BFV key holders are not three independent OS processes")
             if any(item["full_joint_private_key_present"] for item in final_health):
                 raise AssertionError("a BFV key holder reported a full joint private key")
-            private_files = list((args.output_dir / "state").glob("*/private-key.bin"))
-            if len(private_files) != 3:
-                raise AssertionError("each BFV service must have exactly one local secret-share file")
+            share_files = list((args.output_dir / "state").glob("*/shamir-share.bin"))
+            additive_files = list((args.output_dir / "state").glob("*/private-key.bin"))
+            if len(share_files) != KEY_HOLDERS or additive_files:
+                raise AssertionError(
+                    "each BFV service must keep exactly its Shamir share and no additive key"
+                )
             predecessor_files = list(
                 (args.output_dir / "state").glob("*/predecessor-public-key.sha256")
             )
@@ -519,11 +577,17 @@ async def exercise(args: argparse.Namespace) -> dict[str, Any]:
                 "target_substitution_released_shares": 0,
                 "homomorphic_modification_released_shares": 0,
                 "authorized_partial_decryptions": len(partials),
+                "threshold": KEY_HOLDER_THRESHOLD,
+                "key_holders": KEY_HOLDERS,
+                "decryption_set": HONEST_DECRYPTION_SET,
+                "holder_outside_decryption_set_released": False,
+                "additive_keys_deleted_after_resharing": True,
                 "idempotent_retry_used_cached_partials": True,
                 "restart_restored_key_and_cached_partial": True,
                 "restored_key_rejects_different_predecessor": True,
                 "recovered_vector": recovered,
                 "keygen_seconds": keygen_seconds,
+                "reshare_seconds": reshare_seconds,
                 "roster_seconds": roster_seconds,
                 "roster_fixed_before_honest_encryption": True,
                 "client_encryption_seconds": encryption_seconds,
@@ -538,8 +602,8 @@ async def exercise(args: argparse.Namespace) -> dict[str, Any]:
                 "projection_response_seconds": projection_response_seconds,
                 "projection_verify_seconds": projection_verify_seconds,
                 "integrated_smoke_path_seconds": integrated_smoke_path_seconds,
-                "postcommit_projections": 5,
-                "postcommit_modulus": 2**31 - 1,
+                "postcommit_projections": P1_PROJECTIONS,
+                "postcommit_modulus": P1_VERIFICATION_MODULUS,
                 "postcommit_client_execution": "in-process benchmark clients",
                 "postcommit_masking": (
                     "pairwise X25519 masks in the component experiment"

@@ -21,7 +21,7 @@ from encryption.paillier import paillier_dec, paillier_enc
 from encryption.bfv import bfv_dec
 from encryption.quantize import unquantize_signed
 from encryption.threshold_enc import TPCombine_CKKS, TPCombine_BFV, TPCombine_Paillier
-from encryption import samp_utils
+from encryption import samp_utils, samp_verify
 
 from client import params_tolist, params_tomodel
 from utils.util import model_init
@@ -144,17 +144,17 @@ def cipher_size(cipher):
 def aggregatie_weights(rec ,recv_list ,weights_client ,total_sum ,batch_num ,id_list ,args ,enc_tools = {} ,rep_num = [], use_threshold=False):
     weights = 0
     if args.enc and use_threshold:
-        # Threshold encryption: collect (c_i, π_i, {e_{i,j}})
+        # Threshold encryption: collect (c_i, {e_{i,j}}); tags come after the
+        # candidate is fixed (encryption.samp_verify), not with the upload.
         ciphertext_size = 0
         global_cipher = [0] * batch_num
-        pi_sum = 0  # A = Σπ_i
         encrypted_shares_dict = {}  # {client_id: {target_id: e_{i,j}}}
         U_1 = []  # Participating clients
         client_encryption_times = []
         
         for idx, value in enumerate(rec.values()):
-            if not isinstance(value, (list, tuple)) or len(value) < 4:
-                raise ValueError(f"Invalid message format from client: expected list/tuple of length >= 4, got {type(value)} with length {len(value) if hasattr(value, '__len__') else 'N/A'}")
+            if not isinstance(value, (list, tuple)) or len(value) < 3:
+                raise ValueError(f"Invalid message format from client: expected list/tuple of length >= 3, got {type(value)} with length {len(value) if hasattr(value, '__len__') else 'N/A'}")
             
             c_id = value[0]
             if not isinstance(c_id, int) or c_id < 0 or c_id >= len(recv_list):
@@ -164,20 +164,18 @@ def aggregatie_weights(rec ,recv_list ,weights_client ,total_sum ,batch_num ,id_
                 continue
             
             cipher = value[1]
-            pi_i = value[2]
-            encrypted_shares = value[3]  # {e_{i,j}}
-            if len(value) >= 5:
-                client_encryption_times.append(float(value[4]))
+            encrypted_shares = value[2]  # {e_{i,j}}: Shamir shares of 9 offsets
+            if len(value) >= 4:
+                client_encryption_times.append(float(value[3]))
             
             U_1.append(c_id)
-            pi_sum = (pi_sum + pi_i) % 2147483647
             
             # Store encrypted shares
             encrypted_shares_dict[c_id] = encrypted_shares
             if args.cipher_count:
                 ciphertext_size += cipher_size(cipher)
                 ciphertext_size += len(
-                    pickle.dumps((pi_i, encrypted_shares), protocol=pickle.HIGHEST_PROTOCOL)
+                    pickle.dumps(encrypted_shares, protocol=pickle.HIGHEST_PROTOCOL)
                 )
             
             # Aggregate ciphertexts
@@ -264,7 +262,6 @@ def aggregatie_weights(rec ,recv_list ,weights_client ,total_sum ,batch_num ,id_
         return (
             weights,
             global_cipher,
-            pi_sum,
             shares_for_clients,
             U_1,
             ciphertext_size,
@@ -598,7 +595,6 @@ def server_process(args, kwargs_IPC, total_sum, batch_num, train_weights, test_w
                     (
                         weights,
                         agg_res,
-                        A,
                         shares_for_clients,
                         U_1,
                         round_uplink_bytes,
@@ -623,13 +619,13 @@ def server_process(args, kwargs_IPC, total_sum, batch_num, train_weights, test_w
                         args,
                     )
 
-                    # Send to clients: (c, A, {e_{j,i}})
+                    # Send to clients: (c, {e_{j,i}}, U_1)
                     for client_id in range(n_clients):
                         if client_id in U_1:
                             client_shares = shares_for_clients.get(client_id, {})
-                            queues[client_id].put([agg_res, A, client_shares, U_1])
+                            queues[client_id].put([agg_res, client_shares, U_1])
                         else:
-                            queues[client_id].put([[], 0, {}, []])
+                            queues[client_id].put([[], {}, []])
 
                     e.set()  # Signal clients to proceed with partial decryption
 
@@ -757,6 +753,27 @@ def server_process(args, kwargs_IPC, total_sum, batch_num, train_weights, test_w
                             queues[client_id].put([[], {}, []])
 
                     e.set()  # Signal clients to proceed with verification
+
+                    # Post-candidate tags: every client in U_2 answers with 9 tags
+                    # over its own input; the server forwards only their sums.
+                    if args.algorithm in ('paillier', 'bfv'):
+                        tag_rec = {}
+                        recv_tag_list = [0 for _ in range(n_clients)]
+                        threads = []
+                        for idx in U_2:
+                            thread = Thread(
+                                target=recv_acc,
+                                args=(idx, send_pipes[idx], recv_tag_list, tag_rec),
+                            )
+                            threads.append(thread)
+                            thread.start()
+                        for thread in threads:
+                            thread.join(timeout=60)
+                        tag_vectors = [value[1] for value in tag_rec.values()]
+                        tag_ids = sorted(value[0] for value in tag_rec.values())
+                        tag_sums = samp_verify.sum_vectors(tag_vectors) if tag_vectors else None
+                        for client_id in U_2:
+                            queues[client_id].put([tag_sums, tag_ids])
 
             elif args.cipher_count:
                 weights, *agg_res = aggregatie_weights(rec, recv_list, weights_client,

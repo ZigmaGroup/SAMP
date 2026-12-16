@@ -210,7 +210,7 @@ def main() -> int:
     regression = json.loads(regression_path.read_text(encoding="utf-8"))
     if not regression.get("all_trials_passed"):
         raise RuntimeError("protocol regression evidence is not all-pass")
-    bfv_smoke_path = root / "real_threshold/evidence/bfv_integrated_smoke_v2_5runs.json"
+    bfv_smoke_path = root / "real_threshold/evidence/bfv_integrated_smoke_v2_12runs.json"
     bfv_smoke = json.loads(bfv_smoke_path.read_text(encoding="utf-8"))
     if not bfv_smoke.get("all_runs_passed_release_attacks") or not bfv_smoke.get(
         "all_runs_passed_postcommit_verification"

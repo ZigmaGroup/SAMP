@@ -8,9 +8,11 @@ fallback.
 
 from __future__ import annotations
 
+import array
 import hashlib
 import json
 import secrets
+import sys
 from dataclasses import dataclass, field
 from typing import Any, Callable, Iterable, Mapping, Sequence
 
@@ -363,7 +365,125 @@ def hash_to_field(seed: bytes, label: bytes, modulus: int) -> int:
         counter += 1
 
 
+XOF_CHALLENGE_DOMAIN = "SAMP-XOF-CHALLENGE-V1"
+_ARRAY_CODES = {
+    width: code
+    for code in "BHILQ"
+    for width in (array.array(code).itemsize,)
+}
+
+
+def _xof_input(seed: bytes, projection: int, dimension: int, modulus: int) -> bytes:
+    domain = XOF_CHALLENGE_DOMAIN.encode("ascii")
+    modulus_bytes = modulus.to_bytes((modulus.bit_length() + 7) // 8, "big")
+    parts = (seed, projection.to_bytes(8, "big"), dimension.to_bytes(8, "big"), modulus_bytes)
+    return b"".join(
+        (len(domain).to_bytes(2, "big"), domain)
+        + tuple(len(part).to_bytes(8, "big") + part for part in parts)
+    )
+
+
+def _uniform_from_stream(stream: bytes, width: int, bits: int, modulus: int) -> list[int]:
+    """Read little-endian width-byte words, keep the low ``bits`` bits, reject >= q."""
+
+    mask = (1 << bits) - 1
+    usable = len(stream) - len(stream) % width
+    code = _ARRAY_CODES.get(width)
+    if code is not None:
+        words = array.array(code)
+        words.frombytes(stream[:usable])
+        if sys.byteorder != "little":
+            words.byteswap()
+        masked = (word & mask for word in words)
+    else:
+        masked = (
+            int.from_bytes(stream[offset : offset + width], "little") & mask
+            for offset in range(0, usable, width)
+        )
+    return [value for value in masked if value < modulus]
+
+
+def xof_challenge_vector(seed: bytes, projection: int, dimension: int, modulus: int) -> list[int]:
+    """One uniform challenge vector in Z_q^dimension from a SHAKE256 stream.
+
+    The stream is SHAKE256 over a length-prefixed encoding of the domain tag
+    ``SAMP-XOF-CHALLENGE-V1``, the seed, the projection index, the dimension
+    and the modulus. Coordinates are consecutive ``ceil(bits / 8)``-byte
+    little-endian words, where ``bits = (q - 1).bit_length()``, masked to
+    ``bits`` bits; a word >= q is rejected (rejection sampling, so each
+    accepted coordinate is exactly uniform). SHAKE output is prefix-consistent,
+    so lengthening the read only appends to the same stream.
+    """
+
+    bits, width, words = _xof_layout(seed, projection, dimension, modulus)
+    xof = hashlib.shake_256(_xof_input(seed, projection, dimension, modulus))
+    while True:
+        values = _uniform_from_stream(xof.digest(words * width), width, bits, modulus)
+        if len(values) >= dimension:
+            return values[:dimension]
+        words *= 2
+
+
+def _xof_layout(seed: bytes, projection: int, dimension: int, modulus: int) -> tuple[int, int, int]:
+    """Validate inputs; return (bits, word width in bytes, initial word count)."""
+
+    if not isinstance(seed, bytes) or len(seed) != 32:
+        raise ProtocolViolation("challenge seed must be exactly 32 bytes")
+    if modulus < 2 or dimension < 0 or projection < 0:
+        raise ProtocolViolation("invalid challenge parameters")
+    bits = (modulus - 1).bit_length()
+    width = (bits + 7) // 8
+    acceptance = modulus / (1 << bits)  # > 1/2
+    words = int(dimension / acceptance) + 64 + dimension // 64
+    return bits, width, words
+
+
+def xof_challenge_vector_numpy(seed: bytes, projection: int, dimension: int, modulus: int):
+    """Same stream and rejection rule as ``xof_challenge_vector``, as a uint64 array.
+
+    Requires numpy and ``q_v <= 2^64``. ``xof_challenge_vector`` is the
+    reference; tests check the two agree element by element.
+    """
+
+    import numpy as np
+
+    bits, width, words = _xof_layout(seed, projection, dimension, modulus)
+    if width > 8:
+        raise ProtocolViolation("numpy challenge path needs verification_modulus <= 2^64")
+    mask = np.uint64((1 << bits) - 1)
+    bound = np.uint64(modulus) if modulus < 1 << 64 else None
+    xof = hashlib.shake_256(_xof_input(seed, projection, dimension, modulus))
+    while True:
+        raw = np.frombuffer(xof.digest(words * width), dtype=np.uint8)
+        if width in (1, 2, 4, 8):
+            values = raw.view(np.dtype(f"<u{width}")).astype(np.uint64)
+        else:
+            columns = raw.reshape(-1, width).astype(np.uint64)
+            values = np.zeros(len(columns), dtype=np.uint64)
+            for byte in range(width):
+                values |= columns[:, byte] << np.uint64(8 * byte)
+        values &= mask
+        if bound is not None:
+            values = values[values < bound]
+        if len(values) >= dimension:
+            return np.ascontiguousarray(values[:dimension])
+        words *= 2
+
+
+def xof_challenge_vectors(
+    seed: bytes, projections: int, dimension: int, modulus: int
+) -> list[list[int]]:
+    """Challenge vectors r_1..r_s: one XOF stream per (seed, h)."""
+
+    return [
+        xof_challenge_vector(seed, projection, dimension, modulus)
+        for projection in range(projections)
+    ]
+
+
 def challenge_vectors(seed: bytes, projections: int, dimension: int, modulus: int) -> list[list[int]]:
+    """Legacy per-coordinate HashToField challenges, kept to reproduce recorded data."""
+
     return [
         [hash_to_field(seed, f"{h}:{j}".encode("ascii"), modulus) for j in range(dimension)]
         for h in range(projections)

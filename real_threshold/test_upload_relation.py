@@ -5,6 +5,11 @@ from dataclasses import replace
 
 import pytest
 
+from real_threshold.state_machine import (
+    BLS12_381_SCALAR_FIELD,
+    P1_PROJECTIONS,
+    P2_PROJECTIONS,
+)
 from real_threshold.upload_relation import (
     RelationViolation,
     ScalarUploadParameters,
@@ -37,7 +42,6 @@ def make_case(backend_id="SAMP-Paillier", value=-11):
         signed_bits=16,
         roster_capacity=256,
         threshold=3,
-        projections=5,
         verification_modulus=(1 << 31) - 1,
         plaintext_modulus=(1 << 40) - 87,
     )
@@ -51,7 +55,7 @@ def make_case(backend_id="SAMP-Paillier", value=-11):
         commitment=b"pending",
         ciphertext=b"pending",
     )
-    offsets = (3, 5, 7, 11, 13)
+    offsets = (3, 5, 7, 11, 13, 17, 19, 23, 29)
     witness = ScalarUploadWitness(
         value=value,
         offsets=offsets,
@@ -167,3 +171,53 @@ def test_rejects_bfv_modulus_that_cannot_hold_aggregate_range():
         verify_scalar_upload_relation(
             statement, witness, parameters, unsafe_test_commit, unsafe_test_encrypt
         )
+
+
+def test_projections_default_to_p1_profile():
+    parameters, _, witness = make_case()
+    assert parameters.projections == P1_PROJECTIONS == 9
+    assert len(witness.offsets) == 9
+
+
+@pytest.mark.parametrize(
+    ("projections", "modulus"),
+    [(5, (1 << 31) - 1), (8, (1 << 31) - 1), (1, BLS12_381_SCALAR_FIELD)],
+)
+def test_rejects_challenge_space_at_most_2_255(projections, modulus):
+    parameters, _, _ = make_case()
+    parameters = replace(
+        parameters,
+        projections=projections,
+        verification_modulus=modulus,
+        plaintext_modulus=BLS12_381_SCALAR_FIELD + 2,
+    )
+    with pytest.raises(RelationViolation, match="projections \\* log2"):
+        parameters.validate()
+
+
+def test_accepts_p2_profile():
+    parameters, _, _ = make_case()
+    replace(
+        parameters, projections=P2_PROJECTIONS, verification_modulus=BLS12_381_SCALAR_FIELD
+    ).validate()
+
+
+def test_upload_relation_and_epoch_parameters_share_the_rule():
+    from real_threshold.test_state_machine import parameters as epoch_parameters
+    from real_threshold.protocol import ProtocolViolation
+
+    base, _, _ = make_case()
+    for projections in range(1, 12):
+        relation = replace(base, projections=projections)
+        epoch = replace(epoch_parameters(), projections=projections)
+        try:
+            relation.validate()
+            relation_ok = True
+        except RelationViolation:
+            relation_ok = False
+        try:
+            epoch.validate()
+            epoch_ok = True
+        except ProtocolViolation:
+            epoch_ok = False
+        assert relation_ok == epoch_ok == (projections >= 9)

@@ -36,6 +36,7 @@ from real_threshold.protocol import (
     challenge_vectors,
     derive_beacon,
 )
+from real_threshold.state_machine import P1_PROJECTIONS, P1_VERIFICATION_MODULUS
 from real_threshold.wire import (
     commitment_from_wire,
     entry_to_wire,
@@ -286,8 +287,10 @@ async def exercise(args: argparse.Namespace) -> dict[str, Any]:
                 reveals,
                 names,
             )
-            vectors = challenge_vectors(beacon, projections=2, dimension=8, modulus=2**127 - 1)
-            if len(vectors) != 2 or any(len(vector) != 8 for vector in vectors):
+            vectors = challenge_vectors(
+                beacon, projections=P1_PROJECTIONS, dimension=8, modulus=P1_VERIFICATION_MODULUS
+            )
+            if len(vectors) != P1_PROJECTIONS or any(len(vector) != 8 for vector in vectors):
                 raise AssertionError("post-commit challenges have the wrong shape")
 
             # A second view for the same slot cannot collect a QC.
@@ -320,8 +323,8 @@ async def exercise(args: argparse.Namespace) -> dict[str, Any]:
                 "conflicting_manifest_signatures": conflict_signatures,
                 "restart_preserved_anti_equivocation": True,
                 "beacon_contributors": len(reveals),
-                "challenge_modulus_bits": (2**127 - 1).bit_length(),
-                "challenge_projections": 2,
+                "challenge_modulus_bits": P1_VERIFICATION_MODULUS.bit_length(),
+                "challenge_projections": P1_PROJECTIONS,
                 **timings,
                 "status": "PASS",
             }

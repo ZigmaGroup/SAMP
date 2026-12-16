@@ -11,7 +11,10 @@ abstract SAMP protocol state machine.
   and retain local secret contributions.
 - **Authorization:** four durable witness processes certify manifests and
   candidates. Each key holder checks client signatures, quorum certificates,
-  the full configured cohort, and the exact homomorphic ciphertext sum.
+  that the committed set is a subset of the configured cohort with at least
+  `n_min = t - 1 + h_min` clients (`--threshold`, `--min-honest`), the exact
+  homomorphic ciphertext sum, and that it has released for no other candidate
+  in the same round.
 - **FL bridge:** `--real_threshold_services True` connects the BFV services
   to `client.py` and `server.py`. It requires three key holders and full-model,
   full-cohort updates. The launcher checks signed-sum bounds against the BFV
@@ -23,8 +26,10 @@ abstract SAMP protocol state machine.
   signatures, atomic checkpoints, and complete stage-certificate recovery.
   The joint proof backend is unimplemented and the default adapter rejects
   proof checks. The runtime and BFV bridge are separate execution paths.
-- **Dropout component:** the C++ OpenFHE test exercises 2-of-3 recovery with
-  `ShareKeys`/`RecoverSharedKey`; the online Python BFV service uses 3-of-3.
+- **Threshold decryption:** the online Python BFV service reshares the
+  n-of-n key generation t-of-n (2-of-3) and decrypts with Lagrange-scaled
+  shares for a decryption set `S` fixed in the candidate entry. The separate
+  C++ test exercises key recovery with `ShareKeys`/`RecoverSharedKey`.
 
 Processes share a trusted host and Unix account. TNO DKG uses semi-honest
 participants and a dishonest-minority assumption. The formal SAMP proof
@@ -40,14 +45,30 @@ python3.12 -m venv .venv-real
 .venv-real/bin/python -m pip install -r real_threshold/requirements.lock
 ```
 
+Build the t-of-n resharing extension (pybind11 and the OpenFHE install;
+peak compiler memory about 1.4 GB):
+
+```text
+real_threshold/cpp/build_shamir.sh
+```
+
 Run the component and protocol tests:
 
 ```text
 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv-real/bin/python -m pytest -q \
+  real_threshold/test_bfv_party_service.py \
+  real_threshold/test_bfv_shamir.py \
   real_threshold/test_bfv_service_support.py \
+  real_threshold/test_candidate_forgery.py \
+  real_threshold/test_contributor_masks.py \
+  real_threshold/test_fallback.py \
+  real_threshold/test_xof_challenges.py \
   real_threshold/test_protocol.py \
   real_threshold/test_state_machine.py \
   real_threshold/test_state_machine_io.py \
+  real_threshold/test_decryption_release_log.py \
+  real_threshold/test_g1_round.py \
+  real_threshold/test_protocol_regression.py \
   real_threshold/test_state_machine_runtime.py \
   real_threshold/test_tno_paillier_threshold.py \
   real_threshold/test_upload_relation.py \
@@ -61,6 +82,15 @@ post-commit smoke:
 .venv-real/bin/python -m real_threshold.bfv_service_smoke \
   --base-port 41400 \
   --output-dir real_threshold/results/bfv_service_multiprocess_run2
+```
+
+Run the end-to-end G1 smoke (state machine, three t-of-n BFV key-holder
+processes, four dropout scenarios with timings; the NIZKs are assumed):
+
+```text
+.venv-real/bin/python -m real_threshold.g1_bfv_smoke \
+  --runs 5 \
+  --output-dir real_threshold/results/g1_bfv_smoke_run1
 ```
 
 To summarize two or more independent launch directories with source hashes:

@@ -8,8 +8,13 @@ proofs are supplied through a separate joint backend interface.
 from __future__ import annotations
 
 import hashlib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Callable, Literal
+
+from real_threshold.state_machine import (
+    P1_PROJECTIONS,
+    beaconless_challenge_space_suffices,
+)
 
 
 BackendId = Literal["SAMP-Paillier", "SAMP-BFV"]
@@ -56,13 +61,18 @@ def _require_nonempty_bytes(name: str, value: bytes) -> None:
 
 @dataclass(frozen=True)
 class ScalarUploadParameters:
-    """Public parameters needed by the scalar relation model."""
+    """Public parameters needed by the scalar relation model.
+
+    ``projections`` defaults to the P1 profile (s = 9) and, as in
+    ``EpochParameters``, must satisfy ``verification_modulus^s > 2^255``.
+    It is keyword-only so that the default can sit between required fields.
+    """
 
     backend_id: BackendId
     signed_bits: int
     roster_capacity: int
     threshold: int
-    projections: int
+    projections: int = field(default=P1_PROJECTIONS, kw_only=True)
     verification_modulus: int
     plaintext_modulus: int
 
@@ -81,6 +91,13 @@ class ScalarUploadParameters:
             raise RelationViolation("verification_modulus must exceed 2")
         if self.plaintext_modulus <= 2:
             raise RelationViolation("plaintext_modulus must exceed 2")
+        if not beaconless_challenge_space_suffices(
+            self.verification_modulus, self.projections
+        ):
+            raise RelationViolation(
+                "beaconless challenges require "
+                "projections * log2(verification_modulus) > 255"
+            )
 
         delta = (1 << (self.signed_bits - 1)) - 1
         if 2 * self.roster_capacity * delta >= self.verification_modulus:

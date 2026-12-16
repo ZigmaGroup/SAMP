@@ -1,0 +1,179 @@
+{
+  "benchmark": "client aggregate tag check, beaconless state machine, XOF challenges",
+  "timer_includes": [
+    "random-oracle seed derivation",
+    "XOF challenge expansion for all s projections",
+    "reduction of x* into Z_q and inner products",
+    "Shamir reconstruction of each aggregate offset from t shares",
+    "sum of n masked tags and comparison"
+  ],
+  "parameters": {
+    "dimension": 472756,
+    "projections": 9,
+    "verification_modulus": 2147483647,
+    "clients": 8,
+    "threshold": 3,
+    "signed_bits": 16,
+    "seed": 42,
+    "warmup_runs": 2,
+    "measured_runs": 20,
+    "backend": "python",
+    "challenge_function": "xof_challenge_vector"
+  },
+  "environment": {
+    "cpu": "Apple M1",
+    "logical_cpus": 8,
+    "platform": "macOS-14.4.1-arm64-arm-64bit",
+    "python": "3.12.16",
+    "numpy": null,
+    "cryptography": "41.0.7"
+  },
+  "summary_ms": {
+    "total_ms": {
+      "mean": 751.6356687498046,
+      "std": 11.950503691767617,
+      "min": 735.9412499936298,
+      "max": 784.8670000093989
+    },
+    "challenge_generation_ms": {
+      "mean": 348.8757420447655,
+      "std": 7.5317678404219235,
+      "min": 339.1707499977201,
+      "max": 377.15491687413305
+    },
+    "inner_product_ms": {
+      "mean": 402.4482290173182,
+      "std": 8.885834717322913,
+      "min": 391.9471670524217,
+      "max": 434.86670788843185
+    },
+    "other_ms": {
+      "mean": 0.3116976877208799,
+      "std": 0.05575655767738333,
+      "min": 0.22212695330381393,
+      "max": 0.4354999982751906
+    }
+  },
+  "runs_ms": [
+    {
+      "total_ms": 739.0046659857035,
+      "challenge_generation_ms": 346.70112503226846,
+      "inner_product_ms": 391.9471670524217,
+      "other_ms": 0.3563739010132849
+    },
+    {
+      "total_ms": 745.1658340287395,
+      "challenge_generation_ms": 349.39958492759615,
+      "inner_product_ms": 395.3804561169818,
+      "other_ms": 0.38579298416152596
+    },
+    {
+      "total_ms": 751.419791020453,
+      "challenge_generation_ms": 348.57812692644075,
+      "inner_product_ms": 402.4717080174014,
+      "other_ms": 0.3699560766108334
+    },
+    {
+      "total_ms": 751.1403749813326,
+      "challenge_generation_ms": 350.4334590397775,
+      "inner_product_ms": 400.35970899043605,
+      "other_ms": 0.3472069511190057
+    },
+    {
+      "total_ms": 751.5601660124958,
+      "challenge_generation_ms": 354.1966690099798,
+      "inner_product_ms": 396.9974169158377,
+      "other_ms": 0.3660800866782665
+    },
+    {
+      "total_ms": 745.0383749674074,
+      "challenge_generation_ms": 348.27887499704957,
+      "inner_product_ms": 396.39558299677446,
+      "other_ms": 0.36391697358340025
+    },
+    {
+      "total_ms": 749.9027920421213,
+      "challenge_generation_ms": 348.6963340546936,
+      "inner_product_ms": 400.8737078984268,
+      "other_ms": 0.3327500890009105
+    },
+    {
+      "total_ms": 748.3210419886746,
+      "challenge_generation_ms": 347.9237100109458,
+      "inner_product_ms": 399.96183197945356,
+      "other_ms": 0.4354999982751906
+    },
+    {
+      "total_ms": 739.6712499903515,
+      "challenge_generation_ms": 340.7456249697134,
+      "inner_product_ms": 398.63495709141716,
+      "other_ms": 0.29066792922094464
+    },
+    {
+      "total_ms": 748.8781660213135,
+      "challenge_generation_ms": 348.12308195978403,
+      "inner_product_ms": 400.4379599937238,
+      "other_ms": 0.31712406780570745
+    },
+    {
+      "total_ms": 741.4186669629999,
+      "challenge_generation_ms": 344.2073339247145,
+      "inner_product_ms": 396.9237091951072,
+      "other_ms": 0.28762384317815304
+    },
+    {
+      "total_ms": 778.4457090310752,
+      "challenge_generation_ms": 377.15491687413305,
+      "inner_product_ms": 401.00050007458776,
+      "other_ms": 0.2902920823544264
+    },
+    {
+      "total_ms": 753.6125829792581,
+      "challenge_generation_ms": 347.6457900251262,
+      "inner_product_ms": 405.7028749375604,
+      "other_ms": 0.26391801657155156
+    },
+    {
+      "total_ms": 752.7712499722838,
+      "challenge_generation_ms": 345.89091496309265,
+      "inner_product_ms": 406.614710111171,
+      "other_ms": 0.2656248980201781
+    },
+    {
+      "total_ms": 746.529666997958,
+      "challenge_generation_ms": 343.2186240097508,
+      "inner_product_ms": 403.0889160349034,
+      "other_ms": 0.22212695330381393
+    },
+    {
+      "total_ms": 735.9412499936298,
+      "challenge_generation_ms": 339.1707499977201,
+      "inner_product_ms": 396.47091808728874,
+      "other_ms": 0.29958190862089396
+    },
+    {
+      "total_ms": 758.743875019718,
+      "challenge_generation_ms": 347.06704318523407,
+      "inner_product_ms": 411.41945793060586,
+      "other_ms": 0.25737390387803316
+    },
+    {
+      "total_ms": 751.7237089923583,
+      "challenge_generation_ms": 348.1178779620677,
+      "inner_product_ms": 403.35478994529694,
+      "other_ms": 0.25104108499363065
+    },
+    {
+      "total_ms": 758.5572079988196,
+      "challenge_generation_ms": 352.24583197850734,
+      "inner_product_ms": 406.06149908853695,
+      "other_ms": 0.2498769317753613
+    },
+    {
+      "total_ms": 784.8670000093989,
+      "challenge_generation_ms": 349.7191670467146,
+      "inner_product_ms": 434.86670788843185,
+      "other_ms": 0.28112507425248623
+    }
+  ]
+}

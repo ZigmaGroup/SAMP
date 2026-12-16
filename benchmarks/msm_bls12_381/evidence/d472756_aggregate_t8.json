@@ -1,0 +1,22 @@
+{
+  "benchmark": "BLS12-381 G1 variable-base MSM",
+  "library": "arkworks ark-ec 0.5.0 / ark-bls12-381 0.5.0 (parallel, asm)",
+  "algorithm": "Pippenger, signed digits (msm_bigint_wnaf)",
+  "d": 472756,
+  "scalars": "aggregate",
+  "scalar_distribution": "signed |x| <= 8 * (2^15 - 1) = 262136; sign moved to base, negation timed",
+  "cpu_model": "Apple M1",
+  "os": "macos aarch64",
+  "rayon_threads": 8,
+  "seed": 20261209,
+  "setup_seconds": 21.775,
+  "warmup": 3,
+  "reps": 20,
+  "mean_seconds": 0.557759,
+  "std_seconds": 0.012509,
+  "min_seconds": 0.543658,
+  "median_seconds": 0.557616,
+  "max_seconds": 0.587852,
+  "correctness": "msm == naive on first 1024; all runs == reference",
+  "run_seconds": [0.563670, 0.575074, 0.557499, 0.544018, 0.554967, 0.551864, 0.558580, 0.547949, 0.560323, 0.557759, 0.543658, 0.560640, 0.547816, 0.545867, 0.546631, 0.557732, 0.584769, 0.587852, 0.548247, 0.560267]
+}

@@ -58,7 +58,7 @@ D_i = Com(
 
 Required type constraints:
 
-- `s = 5` for the current paper configuration;
+- `s = 9` for the current paper configuration (P1; `P1_PROJECTIONS` in `real_threshold/state_machine.py`), `s = 2` under P2;
 - every coordinate of `x_i` is a canonical signed `b`-bit integer;
 - every `f_i[h]` has degree below `t` over `Z_qv`;
 - `f_i[h](0) = beta_i[h]`;
