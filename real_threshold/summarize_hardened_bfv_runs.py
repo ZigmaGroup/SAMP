@@ -51,7 +51,25 @@ def source_label(summary: Path, repository: Path) -> str:
         return f"{summary.parent.name}/{summary.name}"
 
 
-def summarize(paths: list[Path], repository: Path) -> dict[str, Any]:
+def run_checks(record: dict[str, Any]) -> dict[str, bool]:
+    """Per-run outcomes, read from the run's own summary."""
+
+    return {
+        "honest_round_accepted": (
+            record.get("status") == "PASS"
+            and record.get("postcommit_projection_verified") is True
+            and record.get("plaintext_candidate_bound_to_board") is True
+            and record.get("authorized_partial_decryptions") == record.get("threshold")
+        ),
+        "singleton_manifest_rejected": record["singleton_manifest_released_shares"] == 0,
+        "target_substitution_rejected": record["target_substitution_released_shares"] == 0,
+        "altered_sum_rejected": record["homomorphic_modification_released_shares"] == 0,
+    }
+
+
+def summarize(
+    paths: list[Path], repository: Path, code_commit: str | None = None
+) -> dict[str, Any]:
     records = []
     sources = []
     for path in paths:
@@ -78,6 +96,10 @@ def summarize(paths: list[Path], repository: Path) -> dict[str, Any]:
     if len(challenge) != 1:
         raise ValueError(f"runs disagree on the post-commit challenge: {challenge}")
     (projections, modulus), = challenge
+    per_run = [
+        {"source": source["path"], **run_checks(record)}
+        for source, record in zip(sources, records)
+    ]
     aggregates = {}
     for metric in METRICS:
         samples = [float(record[metric]) for record in records]
@@ -90,7 +112,8 @@ def summarize(paths: list[Path], repository: Path) -> dict[str, Any]:
         }
     return {
         "schema": "samp-bfv-integrated-smoke-v2",
-        "code_commit": git_commit(repository),
+        "code_commit": code_commit or git_commit(repository),
+        "summarizer_commit": git_commit(repository),
         "independent_process_launches": len(records),
         "physical_hosts": 1,
         "key_holder_processes_per_run": 3,
@@ -123,13 +146,16 @@ def summarize(paths: list[Path], repository: Path) -> dict[str, Any]:
         ],
         "source_summaries": sources,
         "aggregates": aggregates,
+        "per_run_checks": per_run,
         "all_runs_passed_release_attacks": all(
-            record["singleton_manifest_released_shares"] == 0
-            and record["target_substitution_released_shares"] == 0
-            and record["homomorphic_modification_released_shares"] == 0
-            for record in records
+            run["singleton_manifest_rejected"]
+            and run["target_substitution_rejected"]
+            and run["altered_sum_rejected"]
+            for run in per_run
         ),
-        "all_runs_passed_postcommit_verification": True,
+        "all_runs_passed_postcommit_verification": all(
+            run["honest_round_accepted"] for run in per_run
+        ),
     }
 
 
@@ -138,8 +164,12 @@ def main() -> None:
     parser.add_argument("paths", nargs="+", type=Path)
     parser.add_argument("--repository", type=Path, default=Path.cwd())
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument(
+        "--code-commit",
+        help="commit the runs executed at (default: HEAD of --repository)",
+    )
     args = parser.parse_args()
-    result = summarize(args.paths, args.repository.resolve())
+    result = summarize(args.paths, args.repository.resolve(), args.code_commit)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(result, indent=2))

@@ -1,6 +1,7 @@
 {
   "schema": "samp-bfv-integrated-smoke-v2",
   "code_commit": "3b5273a1795aa96107c172a671505ca1ac221dc8",
+  "summarizer_commit": "471743dc7451b48b76b9849b3f0c1c2ac1ff5908",
   "independent_process_launches": 12,
   "physical_hosts": 1,
   "key_holder_processes_per_run": 3,
@@ -341,6 +342,92 @@
       ]
     }
   },
+  "per_run_checks": [
+    {
+      "source": "run1/summary.json",
+      "honest_round_accepted": true,
+      "singleton_manifest_rejected": true,
+      "target_substitution_rejected": true,
+      "altered_sum_rejected": true
+    },
+    {
+      "source": "run2/summary.json",
+      "honest_round_accepted": true,
+      "singleton_manifest_rejected": true,
+      "target_substitution_rejected": true,
+      "altered_sum_rejected": true
+    },
+    {
+      "source": "run3/summary.json",
+      "honest_round_accepted": true,
+      "singleton_manifest_rejected": true,
+      "target_substitution_rejected": true,
+      "altered_sum_rejected": true
+    },
+    {
+      "source": "run4/summary.json",
+      "honest_round_accepted": true,
+      "singleton_manifest_rejected": true,
+      "target_substitution_rejected": true,
+      "altered_sum_rejected": true
+    },
+    {
+      "source": "run5/summary.json",
+      "honest_round_accepted": true,
+      "singleton_manifest_rejected": true,
+      "target_substitution_rejected": true,
+      "altered_sum_rejected": true
+    },
+    {
+      "source": "run6/summary.json",
+      "honest_round_accepted": true,
+      "singleton_manifest_rejected": true,
+      "target_substitution_rejected": true,
+      "altered_sum_rejected": true
+    },
+    {
+      "source": "run7/summary.json",
+      "honest_round_accepted": true,
+      "singleton_manifest_rejected": true,
+      "target_substitution_rejected": true,
+      "altered_sum_rejected": true
+    },
+    {
+      "source": "run8/summary.json",
+      "honest_round_accepted": true,
+      "singleton_manifest_rejected": true,
+      "target_substitution_rejected": true,
+      "altered_sum_rejected": true
+    },
+    {
+      "source": "run9/summary.json",
+      "honest_round_accepted": true,
+      "singleton_manifest_rejected": true,
+      "target_substitution_rejected": true,
+      "altered_sum_rejected": true
+    },
+    {
+      "source": "run10/summary.json",
+      "honest_round_accepted": true,
+      "singleton_manifest_rejected": true,
+      "target_substitution_rejected": true,
+      "altered_sum_rejected": true
+    },
+    {
+      "source": "run11/summary.json",
+      "honest_round_accepted": true,
+      "singleton_manifest_rejected": true,
+      "target_substitution_rejected": true,
+      "altered_sum_rejected": true
+    },
+    {
+      "source": "run12/summary.json",
+      "honest_round_accepted": true,
+      "singleton_manifest_rejected": true,
+      "target_substitution_rejected": true,
+      "altered_sum_rejected": true
+    }
+  ],
   "all_runs_passed_release_attacks": true,
   "all_runs_passed_postcommit_verification": true
 }

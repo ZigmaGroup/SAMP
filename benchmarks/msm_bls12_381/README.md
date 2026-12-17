@@ -82,3 +82,43 @@ done
 Options: `--d` (default 472756), `--reps`, `--warmup`, `--scalars full|aggregate`,
 `--bits` (16), `--clients` (8), `--seed`. Output is one JSON object on stdout
 with the CPU model, thread count, and every run time.
+
+## Pairing checks (`src/bin/pairing_check.rs`)
+
+`cargo build --release --offline --bin pairing_check`, then
+`./run_pairing_check.sh evidence/pairing_check_t1.json --reps 1000` (one thread;
+set `RAYON_NUM_THREADS=8` for the eight-thread row). The script records the
+machine model, `rustc` version, and the load average before and after the run.
+Each check is a pairing-product equation built to hold on random points and is
+asserted to equal 1 in G_T (or the precomputed e(alpha, beta)); G2 inputs are
+affine (no precomputed lines). No check includes the public-input MSM, point
+decompression or subgroup checks.
+
+- `groth16`: one 3-pair product, one final exponentiation.
+- `gm17`: the two equations of a Groth--Maller verification, a 3-pair and a
+  2-pair product (five Miller loops, two final exponentiations).
+- `amine_sect3`: the verifier of the main construction (Sect. 3) of Amine,
+  Baghery, Pindado and Rafols (IJIS 2024), proof ([A, C]_1, [B, delta']_2):
+  m = H(x || A || B || delta') (SHA-256 mod r over the compressed proof bytes),
+  D = delta' + m [delta]_2 (one G2 scalar multiplication), then
+  e(A, B) = e(alpha, beta) e(IC, [gamma]_2) e(C, D) as one 3-pair product
+  against the precomputed e(alpha, beta). This follows their Table 1 (one
+  verification equation, 3 pairings, one G2 exponentiation, hash to Z_p) and
+  the relation C = (AB - alpha beta - ...)/(delta' + m delta) in their proof;
+  their Fig. 1 was not available as text.
+
+1000 timed runs after 20 warm-up runs, same machine as above (MacBookAir10,1,
+Apple M1, 8 GB), rustc 1.100.1.
+
+| Check | Threads | Mean ± std (ms) | Median (ms) | Min–max (ms) |
+|---|---|---|---|---|
+| single pairing e(P,Q) | 1 | 0.895 ± 0.011 | 0.891 | 0.885–1.033 |
+| Groth16 shape: 3-pair product, 1 final exp. | 1 | 1.400 ± 0.020 | 1.393 | 1.383–1.560 |
+| GM17 shape: 3-pair + 2-pair products, 2 final exp. | 1 | 2.594 ± 0.035 | 2.581 | 2.569–3.024 |
+| Amine et al. Sect. 3: hash, 1 G2 mul, 3-pair product | 1 | 1.902 ± 0.023 | 1.894 | 1.881–2.139 |
+| GM17 shape | 8 | 2.608 ± 0.030 | 2.603 | 2.570–2.851 |
+| Amine et al. Sect. 3 | 8 | 1.919 ± 0.024 | 1.923 | 1.881–2.110 |
+
+Measured on 2026-12-17 with no other benchmark running (1-minute load average
+about 1.7 from desktop applications on eight cores; the exact values are in
+each JSON file).
