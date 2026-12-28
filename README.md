@@ -4,6 +4,13 @@ This repository contains the experiment source for SAMP: federated-learning
 experiments, aggregation and verification benchmarks, attack regressions, and
 multiprocess threshold-encryption components.
 
+## Code and results for the paper
+
+The paper uses the code at tag [`tkde-r1.1`](https://github.com/ZigmaGroup/SAMP/tree/tkde-r1.1). The raw records of its server experiments are in two repositories:
+
+- [samp-paper-rerun-20261212](https://github.com/mengjiac2023/samp-paper-rerun-20261212)
+- [samp-paper-supplemental-rerun-20261215](https://github.com/mengjiac2023/samp-paper-supplemental-rerun-20261215)
+
 ## Repository structure
 
 | Path | Contents |
